@@ -119,6 +119,66 @@ gltfLoader.load('./honda_integra_dc2_type-r_1995.glb',(gltf)=>{
  console.error('Could not load the Integra GLB:',error);
 });
 
+// Cherry Mountain map landmark (the uploaded GLB).
+gltfLoader.load('./cherry_mountain_-_super_drift_3d.glb',(gltf)=>{
+ const mountainMap=gltf.scene;
+ mountainMap.updateMatrixWorld(true);
+ const bounds=new THREE.Box3().setFromObject(mountainMap);
+ const size=bounds.getSize(new THREE.Vector3());
+ const center=bounds.getCenter(new THREE.Vector3());
+ const longest=Math.max(size.x,size.y,size.z);
+ const scale=460/longest;
+ mountainMap.scale.setScalar(scale);
+ mountainMap.position.set(roadX(-1250)-center.x*scale, -bounds.min.y*scale, -1250-center.z*scale);
+ mountainMap.traverse(object=>{if(object.isMesh){object.castShadow=true;object.receiveShadow=true;}});
+ scene.add(mountainMap);
+ console.info('Cherry Mountain map loaded');
+},undefined,error=>console.error('Could not load Cherry Mountain map:',error));
+
+// Ambient traffic: lightweight cars that cruise in the same direction as the player.
+const traffic=[];
+const trafficFiles=[
+ './toon_japan__nissan_silvia_s13.glb',
+ './toon_japan__toyota_corolla_ae86.glb',
+ './japanese_police_car_low_poly.glb'
+];
+function addTrafficModel(url,index){
+ gltfLoader.load(url,(gltf)=>{
+  const model=gltf.scene;
+  model.updateMatrixWorld(true);
+  const bounds=new THREE.Box3().setFromObject(model);
+  const size=bounds.getSize(new THREE.Vector3());
+  const center=bounds.getCenter(new THREE.Vector3());
+  const scale=3.9/Math.max(size.x,size.y,size.z);
+  model.scale.setScalar(scale);
+  model.position.set(-center.x*scale,-bounds.min.y*scale,-center.z*scale);
+  model.traverse(object=>{if(object.isMesh){object.castShadow=true;object.receiveShadow=true;}});
+  const vehicle=new THREE.Group();
+  vehicle.add(model);
+  vehicle.position.set(roadX(-65-index*95)+(index%2===0?-2.1:2.1),0,-65-index*95);
+  vehicle.userData.cruiseSpeed=17+index*2;
+  vehicle.userData.lane=index%2===0?-2.1:2.1;
+  scene.add(vehicle);
+  traffic.push(vehicle);
+ },undefined,error=>console.warn('Traffic model unavailable:',url,error));
+}
+trafficFiles.forEach(addTrafficModel);
+
+// Roadside vending machine.
+gltfLoader.load('./vending_machine2k_retro-futuristic.glb',(gltf)=>{
+ const machine=gltf.scene;
+ machine.updateMatrixWorld(true);
+ const bounds=new THREE.Box3().setFromObject(machine);
+ const size=bounds.getSize(new THREE.Vector3());
+ const center=bounds.getCenter(new THREE.Vector3());
+ const scale=2.5/Math.max(size.x,size.y,size.z);
+ machine.scale.setScalar(scale);
+ machine.position.set(-center.x*scale,-bounds.min.y*scale,-center.z*scale);
+ machine.traverse(object=>{if(object.isMesh){object.castShadow=true;object.receiveShadow=true;}});
+ const stop=new THREE.Group();stop.add(machine);
+ stop.position.set(roadX(-235)+10,0,-235);scene.add(stop);
+},undefined,error=>console.warn('Vending machine unavailable:',error));
+
 // Load the user's Japanese road-sign collection and distribute its individual
 // top-level sign models along Route 230. The source GLB is loaded only once.
 gltfLoader.load('./japanese_road_signs_28_road_signs_and_more.glb',(gltf)=>{
@@ -180,6 +240,13 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
  const baseX=roadX(car.position.z),slope=roadSlope(car.position.z);
  car.position.x=baseX+laneOffset;
  car.rotation.y=Math.atan(slope)+steer*.12;
+ // Keep ambient traffic moving and recycle it behind the player.
+ for(const vehicle of traffic){
+  vehicle.position.z-=vehicle.userData.cruiseSpeed*dt;
+  if(vehicle.position.z<car.position.z-150)vehicle.position.z=car.position.z+520+Math.random()*180;
+  vehicle.position.x=roadX(vehicle.position.z)+vehicle.userData.lane;
+  vehicle.rotation.y=Math.atan(roadSlope(vehicle.position.z));
+ }
  const yaw=car.rotation.y;
  if(cameraMode===0){const behind=new THREE.Vector3(Math.sin(yaw)*8,5.1,Math.cos(yaw)*8);camera.position.lerp(car.position.clone().add(new THREE.Vector3(behind.x,behind.y,behind.z)),.08);target.copy(car.position).add(new THREE.Vector3(Math.sin(yaw)*-1,1,-5));camera.lookAt(target);}
  else{camera.position.copy(car.position).add(new THREE.Vector3(0,1.55,0));camera.rotation.set(0,yaw,0);}
