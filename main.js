@@ -71,7 +71,7 @@ for(let z=150;z>-3350;z-=34){
   const postGroup=new THREE.Group();
   const pole=new THREE.Mesh(new THREE.BoxGeometry(.16,1.15,.16),postMat);pole.position.y=.58;postGroup.add(pole);
   const reflector=new THREE.Mesh(new THREE.BoxGeometry(.19,.2,.06),reflectorMat);reflector.position.set(0,.9,side*.09);postGroup.add(reflector);
-  postGroup.position.set(roadX(z)+side*7.2,0,z);scene.add(postGroup);
+  postGroup.position.set(roadX(z)+side*7.2,0,z);scene.add(postGroup);addStaticHitbox(postGroup.position.x,z,.42);
  }
 }
 // A few yellow-green verge patches break up the flat terrain without heavy geometry.
@@ -85,11 +85,14 @@ const ground=new THREE.Mesh(new THREE.PlaneGeometry(1200,4200),new THREE.MeshSta
 ground.rotation.x=-Math.PI/2;ground.position.set(0,-.22,-1650);ground.receiveShadow=true;scene.add(ground);
 for(let i=0;i<30;i++){const h=16+Math.random()*34;const hill=new THREE.Mesh(new THREE.ConeGeometry(28+Math.random()*35,h,6),new THREE.MeshStandardMaterial({color:i%2?0x526f58:0x657c60}));const z=-80-Math.random()*2900;hill.position.set(roadX(z)+(i%2?1:-1)*(55+Math.random()*110),h/2-1,z);scene.add(hill)}
 const trees=[];
+// Lightweight XZ hitboxes for solid roadside scenery.
+const staticHitboxes=[];
+function addStaticHitbox(x,z,radius){staticHitboxes.push({x,z,radius});}
 const trunkMat=new THREE.MeshStandardMaterial({color:0x594333});
 const leafMats=[0x244b3a,0x315c45,0x3c674b].map(c=>new THREE.MeshStandardMaterial({color:c}));
-for(let z=165;z>-3400;z-=26){for(const side of [-1,1]){const x=roadX(z)+side*(10+Math.random()*24);const group=new THREE.Group();const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.16,.24,1.7,6),trunkMat);trunk.position.y=.85;group.add(trunk);const crown=new THREE.Mesh(new THREE.ConeGeometry(1.4+Math.random(),4+Math.random()*3,7),leafMats[Math.floor(Math.random()*3)]);crown.position.y=3.3;group.add(crown);group.position.set(x,0,z);scene.add(group);trees.push(group)}}
+for(let z=165;z>-3400;z-=26){for(const side of [-1,1]){const x=roadX(z)+side*(10+Math.random()*24);const group=new THREE.Group();const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.16,.24,1.7,6),trunkMat);trunk.position.y=.85;group.add(trunk);const crown=new THREE.Mesh(new THREE.ConeGeometry(1.4+Math.random(),4+Math.random()*3,7),leafMats[Math.floor(Math.random()*3)]);crown.position.y=3.3;group.add(crown);group.position.set(x,0,z);scene.add(group);trees.push(group);addStaticHitbox(x,z,1.25)}}
 // Simple roadside sign.
-const sign=new THREE.Group();const post=new THREE.Mesh(new THREE.BoxGeometry(.14,3,.14),new THREE.MeshStandardMaterial({color:0xddddcf}));post.position.y=1.5;sign.add(post);const board=new THREE.Mesh(new THREE.BoxGeometry(2.8,1.15,.13),new THREE.MeshStandardMaterial({color:0x17633d}));board.position.set(0,3.15,0);sign.add(board);sign.position.set(8,0,-32);scene.add(sign);
+const sign=new THREE.Group();const post=new THREE.Mesh(new THREE.BoxGeometry(.14,3,.14),new THREE.MeshStandardMaterial({color:0xddddcf}));post.position.y=1.5;sign.add(post);const board=new THREE.Mesh(new THREE.BoxGeometry(2.8,1.15,.13),new THREE.MeshStandardMaterial({color:0x17633d}));board.position.set(0,3.15,0);sign.add(board);sign.position.set(8,0,-32);scene.add(sign);addStaticHitbox(8,-32,1.8);
 
 // First garage car: load the user's Honda Integra DC2 GLB.
 const car=new THREE.Group();
@@ -141,8 +144,41 @@ gltfLoader.load('./cherry_mountain_-_super_drift_3d.glb',(gltf)=>{
  mountainMap.position.set(roadX(-1250)-center.x*scale, -bounds.min.y*scale, -1250-center.z*scale);
  mountainMap.traverse(object=>{if(object.isMesh){object.castShadow=false;object.receiveShadow=false;}});
  scene.add(mountainMap);
+ // Register individual mountain meshes as solid scenery, avoiding one giant invisible box.
+ mountainMap.updateMatrixWorld(true);
+ mountainMap.traverse(object=>{
+  if(object.isMesh){
+   const box=new THREE.Box3().setFromObject(object);
+   if(box.max.x-box.min.x<260 && box.max.z-box.min.z<260){
+    staticHitboxes.push({box});
+   }
+  }
+ });
  console.info('Cherry Mountain map loaded');
 },undefined,error=>console.error('Could not load Cherry Mountain map:',error));
+
+// Cherry Mountain approach: a small blossom grove around the landmark.
+const blossomMat=new THREE.MeshStandardMaterial({color:0xf3a9bd,roughness:1});
+const blossomLightMat=new THREE.MeshStandardMaterial({color:0xffc7d4,roughness:1});
+for(let i=0;i<34;i++){
+ const z=-1050-Math.random()*620;
+ const side=i%2===0?-1:1;
+ const x=roadX(z)+side*(19+Math.random()*38);
+ const tree=new THREE.Group();
+ const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.22,.32,2.8,6),trunkMat);
+ trunk.position.y=1.4;tree.add(trunk);
+ const crown=new THREE.Mesh(new THREE.SphereGeometry(2.1+Math.random()*.8,8,6),i%3?blossomMat:blossomLightMat);
+ crown.position.y=3.7;tree.add(crown);
+ tree.position.set(x,0,z);scene.add(tree);
+ addStaticHitbox(x,z,1.5);
+}
+const viewpointSign=new THREE.Group();
+const viewPost=new THREE.Mesh(new THREE.BoxGeometry(.16,2.6,.16),postMat);
+viewPost.position.y=1.3;viewpointSign.add(viewPost);
+const viewBoard=new THREE.Mesh(new THREE.BoxGeometry(3.8,1.15,.16),new THREE.MeshStandardMaterial({color:0x17633d}));
+viewBoard.position.y=2.65;viewpointSign.add(viewBoard);
+viewpointSign.position.set(roadX(-1110)+10,0,-1110);
+scene.add(viewpointSign);addStaticHitbox(viewpointSign.position.x,-1110,2.1);
 
 // Ambient traffic: visible low-poly fallback cars appear immediately, then GLBs replace them when ready.
 const traffic=[];
@@ -203,7 +239,7 @@ gltfLoader.load('./vending_machine2k_retro-futuristic.glb',(gltf)=>{
  machine.position.set(-center.x*scale,-bounds.min.y*scale,-center.z*scale);
  machine.traverse(object=>{if(object.isMesh){object.castShadow=false;object.receiveShadow=false;}});
  const stop=new THREE.Group();stop.add(machine);
- stop.position.set(roadX(-235)+10,0,-235);scene.add(stop);
+ stop.position.set(roadX(-235)+10,0,-235);scene.add(stop);addStaticHitbox(stop.position.x,-235,1.8);
 },undefined,error=>console.warn('Vending machine unavailable:',error));
 
 // The 25 MB sign collection is skipped in V1; the lightweight built-in sign keeps startup fast.
@@ -234,6 +270,7 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
  if(forward)speed+=22*dt;else speed-=5*dt;if(brake)speed-=34*dt;speed=THREE.MathUtils.clamp(speed,0,125);
  const steerInput=(right?1:0)-(left?1:0);steer=THREE.MathUtils.damp(steer,steerInput,.12,dt);
  laneOffset=THREE.MathUtils.clamp(laneOffset+steer*(1.5+speed*.34)*dt,-4.4,4.4);
+ const previousCarZ=car.position.z,previousLaneOffset=laneOffset;
  car.position.z-=speed*.34*dt;
  if(car.position.z < -3200)car.position.z=170;
  const baseX=roadX(car.position.z),slope=roadSlope(car.position.z);
@@ -245,6 +282,27 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
   if(vehicle.position.z<car.position.z-150)vehicle.position.z=car.position.z+520+Math.random()*180;
   vehicle.position.x=roadX(vehicle.position.z)+vehicle.userData.lane;
   vehicle.rotation.y=Math.atan(roadSlope(vehicle.position.z));
+ }
+ // Collision checks: scenery uses circular/mesh hitboxes; traffic uses simple car-to-car spacing.
+ let crashed=false;
+ const playerX=car.position.x,playerZ=car.position.z;
+ for(const hit of staticHitboxes){
+  if(hit.box){
+   const closestX=THREE.MathUtils.clamp(playerX,hit.box.min.x,hit.box.max.x);
+   const closestZ=THREE.MathUtils.clamp(playerZ,hit.box.min.z,hit.box.max.z);
+   if(Math.hypot(playerX-closestX,playerZ-closestZ)<1.35) {crashed=true;break;}
+  }else if(Math.hypot(playerX-hit.x,playerZ-hit.z)<hit.radius+1.25){crashed=true;break;}
+ }
+ if(!crashed){
+  for(const vehicle of traffic){
+   if(Math.hypot(playerX-vehicle.position.x,playerZ-vehicle.position.z)<3.15){crashed=true;break;}
+  }
+ }
+ if(crashed){
+  car.position.z=previousCarZ;
+  laneOffset=previousLaneOffset;
+  car.position.x=roadX(previousCarZ)+laneOffset;
+  speed=0;
  }
  const yaw=car.rotation.y;
  if(cameraMode===0){const behind=new THREE.Vector3(Math.sin(yaw)*8,5.1,Math.cos(yaw)*8);camera.position.lerp(car.position.clone().add(new THREE.Vector3(behind.x,behind.y,behind.z)),.08);target.copy(car.position).add(new THREE.Vector3(Math.sin(yaw)*-1,1,-5));camera.lookAt(target);}
