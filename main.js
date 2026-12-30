@@ -1,4 +1,5 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
 
 const mount=document.querySelector('#game');
 const scene=new THREE.Scene();
@@ -14,7 +15,6 @@ mount.appendChild(renderer.domElement);
 
 scene.add(new THREE.HemisphereLight(0xe5f4ff,0x52634c,2.0));
 const sun=new THREE.DirectionalLight(0xfff0d8,2.2);sun.position.set(-45,75,-30);sun.castShadow=true;scene.add(sun);
-const ground=new THREE.Mesh(new THREE.PlaneGeometry(700,700),new THREE.MeshStandardMaterial({color:0x617d50}));ground.rotation.x=-Math.PI/2;ground.position.y=-.16;ground.receiveShadow=true;scene.add(ground);
 
 // Endless-feeling scenic Hokkaido road: gentle procedural bends.
 const roadMat=new THREE.MeshStandardMaterial({color:0x30343a,roughness:.96});
@@ -51,51 +51,31 @@ for(let z=165;z>-3400;z-=13){for(const side of [-1,1]){const x=roadX(z)+side*(10
 // Simple roadside sign.
 const sign=new THREE.Group();const post=new THREE.Mesh(new THREE.BoxGeometry(.14,3,.14),new THREE.MeshStandardMaterial({color:0xddddcf}));post.position.y=1.5;sign.add(post);const board=new THREE.Mesh(new THREE.BoxGeometry(2.8,1.15,.13),new THREE.MeshStandardMaterial({color:0x17633d}));board.position.set(0,3.15,0);sign.add(board);sign.position.set(8,0,-32);scene.add(sign);
 
-// First garage car: a stylized first-generation Integra Type R (DC2).
-const car=new THREE.Group();scene.add(car);
-const bodyMat=new THREE.MeshStandardMaterial({color:0xf0f0e9,metalness:.48,roughness:.3});
-const trimMat=new THREE.MeshStandardMaterial({color:0x171b20,metalness:.35,roughness:.35});
-const glassMat=new THREE.MeshStandardMaterial({color:0x263b49,metalness:.25,roughness:.2});
-const redMat=new THREE.MeshStandardMaterial({color:0xc51f2b,metalness:.35,roughness:.3});
-const lampMat=new THREE.MeshStandardMaterial({color:0xf7f0d8,emissive:0x554b30});
-const tailMat=new THREE.MeshStandardMaterial({color:0xb51e25,emissive:0x351014});
-function part(geometry,material,x,y,z){const m=new THREE.Mesh(geometry,material);m.position.set(x,y,z);m.castShadow=true;car.add(m);return m}
-// Low coupe body, front is the negative Z direction.
-part(new THREE.BoxGeometry(1.92,.55,4.15),bodyMat,0,.78,0);
-part(new THREE.BoxGeometry(1.9,.2,1.15),bodyMat,0,1.04,-1.42);
-part(new THREE.BoxGeometry(1.88,.2,.85),bodyMat,0,1.02,1.55);
-// Sloped cabin and roof.
-part(new THREE.BoxGeometry(1.58,.62,1.9),glassMat,0,1.36,.05);
-part(new THREE.BoxGeometry(1.55,.12,1.72),bodyMat,0,1.7,.05);
-// Window frames and subtle side window divisions.
-for(const x of [-.81,.81]){
- part(new THREE.BoxGeometry(.055,.58,1.92),bodyMat,x,1.36,.05);
- part(new THREE.BoxGeometry(.06,.55,.07),trimMat,x,1.36,-.43);
- // Side mirrors.
- part(new THREE.BoxGeometry(.23,.13,.28),trimMat,x*1.17,1.35,-.72);
- // Side skirts.
- part(new THREE.BoxGeometry(.1,.18,2.8),trimMat,x*1.01,.55,0);
-}
-// Front and rear bumpers, grille and lower intake.
-part(new THREE.BoxGeometry(1.98,.2,.22),trimMat,0,.57,-2.08);
-part(new THREE.BoxGeometry(1.12,.16,.05),trimMat,0,.78,-2.205);
-part(new THREE.BoxGeometry(1.96,.2,.22),trimMat,0,.58,2.08);
-for(const x of [-.7,.7]){
- part(new THREE.BoxGeometry(.38,.2,.07),lampMat,x,.91,-2.12);
- part(new THREE.BoxGeometry(.36,.2,.07),tailMat,x,.91,2.12);
- // Five-spoke-looking dark wheels with bright hubs.
- const wheel=part(new THREE.CylinderGeometry(.39,.39,.23,20),trimMat,x*1.02,.48,-1.32);wheel.rotation.z=Math.PI/2;
- const wheel2=part(new THREE.CylinderGeometry(.39,.39,.23,20),trimMat,x*1.02,.48,1.32);wheel2.rotation.z=Math.PI/2;
- const hub=part(new THREE.CylinderGeometry(.13,.13,.245,16),new THREE.MeshStandardMaterial({color:0xb8bdc0,metalness:.8,roughness:.25}),x*1.02,.48,-1.32);hub.rotation.z=Math.PI/2;
- const hub2=part(new THREE.CylinderGeometry(.13,.13,.245,16),new THREE.MeshStandardMaterial({color:0xb8bdc0,metalness:.8,roughness:.25}),x*1.02,.48,1.32);hub2.rotation.z=Math.PI/2;
-}
-// Signature Type R rear wing.
-part(new THREE.BoxGeometry(1.65,.09,.38),trimMat,0,1.62,1.82);
-for(const x of [-.57,.57])part(new THREE.BoxGeometry(.07,.32,.12),trimMat,x,1.47,1.82);
-// Small red badge and understated Type R side marking.
-part(new THREE.BoxGeometry(.18,.12,.035),redMat,0,.91,-2.25);
-for(const x of [-.965,.965])part(new THREE.BoxGeometry(.42,.12,.025),redMat,x,.83,.35);
+// First garage car: load the user's Honda Integra DC2 GLB.
+const car=new THREE.Group();
+scene.add(car);
 car.position.set(0,0,8);
+let integraLoaded=false;
+const gltfLoader=new GLTFLoader();
+gltfLoader.load('./honda_integra_dc2_type-r_1995.glb',(gltf)=>{
+ const model=gltf.scene;
+ model.updateMatrixWorld(true);
+ const bounds=new THREE.Box3().setFromObject(model);
+ const size=bounds.getSize(new THREE.Vector3());
+ const center=bounds.getCenter(new THREE.Vector3());
+ const longest=Math.max(size.x,size.y,size.z);
+ const scale=4.5/longest;
+ model.scale.setScalar(scale);
+ model.position.set(-center.x*scale,-bounds.min.y*scale,-center.z*scale);
+ model.traverse((object)=>{
+  if(object.isMesh){object.castShadow=true;object.receiveShadow=true;}
+ });
+ car.add(model);
+ integraLoaded=true;
+},undefined,(error)=>{
+ console.error('Could not load the Integra GLB:',error);
+});
+
 
 let speed=0,steer=0,cameraMode=0,laneOffset=0;const keys={};
 addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key.toLowerCase()==='c'){cameraMode=1-cameraMode;document.querySelector('#cameraLabel').textContent=cameraMode?'COCKPIT CAMERA':'CHASE CAMERA'}});
