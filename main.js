@@ -93,6 +93,17 @@ const sign=new THREE.Group();const post=new THREE.Mesh(new THREE.BoxGeometry(.14
 
 // First garage car: load the user's Honda Integra DC2 GLB.
 const car=new THREE.Group();
+const playerFallback=new THREE.Group();
+const playerBody=new THREE.Mesh(new THREE.BoxGeometry(2.05,.72,4.05),new THREE.MeshStandardMaterial({color:0xe8e8e4,roughness:.7}));
+playerBody.position.y=.72;playerFallback.add(playerBody);
+const playerCabin=new THREE.Mesh(new THREE.BoxGeometry(1.55,.66,1.85),new THREE.MeshStandardMaterial({color:0x263b49,roughness:.45}));
+playerCabin.position.set(0,1.36,-.12);playerFallback.add(playerCabin);
+const playerWheelMat=new THREE.MeshStandardMaterial({color:0x17191c});
+for(const x of [-.94,.94])for(const z of [-1.25,1.25]){
+ const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.36,.36,.18,10),playerWheelMat);
+ wheel.rotation.z=Math.PI/2;wheel.position.set(x,.43,z);playerFallback.add(wheel);
+}
+car.add(playerFallback);
 scene.add(car);
 car.position.set(0,0,8);
 let integraLoaded=false;
@@ -110,6 +121,7 @@ gltfLoader.load('./honda_integra_dc2_type-r_1995.glb',(gltf)=>{
  model.traverse((object)=>{
   if(object.isMesh){object.castShadow=false;object.receiveShadow=false;}
  });
+ car.remove(playerFallback);
  car.add(model);
  integraLoaded=true;
 },undefined,(error)=>{
