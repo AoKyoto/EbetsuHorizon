@@ -40,6 +40,49 @@ for(let z=180;z>-3420;z-=4){const x=roadX(z);leftPts.push(x-5.65,.045,z);rightPt
 makeLine(leftPts,edgeMat);makeLine(rightPts,edgeMat);
 // Broken centre line follows every bend.
 for(let z=170;z>-3420;z-=18){const x=roadX(z);const d=new THREE.Mesh(new THREE.BoxGeometry(.14,.025,7),dashMat);d.position.set(x,.045,z);scene.add(d)}
+// Hokkaido atmosphere: layered mountain silhouettes, soft clouds and roadside details.
+scene.background=new THREE.Color(0x91b9d0);
+scene.fog=new THREE.FogExp2(0x91b9d0,.00165);
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.12;
+sun.castShadow=true;
+sun.shadow.mapSize.set(1024,1024);
+sun.shadow.camera.left=-90;sun.shadow.camera.right=90;sun.shadow.camera.top=90;sun.shadow.camera.bottom=-90;
+const mountainMats=[0x718b91,0x82999a,0x9aaba4].map(color=>new THREE.MeshStandardMaterial({color,roughness:1}));
+for(let i=0;i<22;i++){
+ const z=-120-i*145;
+ for(const side of [-1,1]){
+  const h=65+Math.random()*65,w=65+Math.random()*65;
+  const mountain=new THREE.Mesh(new THREE.ConeGeometry(w,h,7),mountainMats[i%mountainMats.length]);
+  mountain.position.set(roadX(z)+side*(190+Math.random()*100),h*.43,z);
+  mountain.rotation.y=Math.random()*1.5;scene.add(mountain);
+ }
+}
+// Puffy distant clouds, kept simple for browser performance.
+const cloudMat=new THREE.MeshStandardMaterial({color:0xf2f5f1,roughness:1});
+for(let i=0;i<15;i++){
+ const cloud=new THREE.Group();
+ for(let j=0;j<4;j++){const puff=new THREE.Mesh(new THREE.SphereGeometry(5+Math.random()*3,8,6),cloudMat);puff.position.set(j*6,Math.random()*2,Math.random()*2);cloud.add(puff)}
+ cloud.position.set(-260+Math.random()*520,65+Math.random()*45,-250-Math.random()*2700);cloud.scale.setScalar(.8+Math.random()*.8);scene.add(cloud);
+}
+// White roadside guide posts make the road feel like a real Hokkaido route.
+const postMat=new THREE.MeshStandardMaterial({color:0xf0eee4});
+const reflectorMat=new THREE.MeshStandardMaterial({color:0xd84c3c,emissive:0x40100a});
+for(let z=150;z>-3350;z-=34){
+ for(const side of [-1,1]){
+  const postGroup=new THREE.Group();
+  const pole=new THREE.Mesh(new THREE.BoxGeometry(.16,1.15,.16),postMat);pole.position.y=.58;postGroup.add(pole);
+  const reflector=new THREE.Mesh(new THREE.BoxGeometry(.19,.2,.06),reflectorMat);reflector.position.set(0,.9,side*.09);postGroup.add(reflector);
+  postGroup.position.set(roadX(z)+side*7.2,0,z);scene.add(postGroup);
+ }
+}
+// A few yellow-green verge patches break up the flat terrain without heavy geometry.
+const grassMat=new THREE.MeshStandardMaterial({color:0x78945b,roughness:1});
+for(let i=0;i<120;i++){
+ const patch=new THREE.Mesh(new THREE.CircleGeometry(2+Math.random()*5,7),grassMat);
+ const z=-Math.random()*3300;patch.rotation.x=-Math.PI/2;patch.position.set(roadX(z)+(Math.random()>.5?1:-1)*(15+Math.random()*55),-.16,z);scene.add(patch);
+}
 // Soft rolling terrain and forest placed relative to the winding road.
 const ground=new THREE.Mesh(new THREE.PlaneGeometry(1200,4200),new THREE.MeshStandardMaterial({color:0x617d50,roughness:1}));
 ground.rotation.x=-Math.PI/2;ground.position.set(0,-.22,-1650);ground.receiveShadow=true;scene.add(ground);
