@@ -78,9 +78,22 @@ gltfLoader.load('./honda_integra_dc2_type-r_1995.glb',(gltf)=>{
 
 
 let speed=0,steer=0,cameraMode=0,laneOffset=0;const keys={};
-addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key.toLowerCase()==='c'){cameraMode=1-cameraMode;document.querySelector('#cameraLabel').textContent=cameraMode?'COCKPIT CAMERA':'CHASE CAMERA'}});
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key.toLowerCase()==='c'){cameraMode=1-cameraMode;document.querySelector('#cameraLabel').textContent=language==='ja'?(cameraMode?'車内視点':'追従カメラ'):(cameraMode?'COCKPIT CAMERA':'CHASE CAMERA')}});
 addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
 const speedEl=document.querySelector('#speed');
+let language='en';
+const languageToggle=document.querySelector('#languageToggle');
+function updateLanguage(){
+ const japanese=language==='ja';
+ document.documentElement.lang=language;
+ document.querySelector('#locationMain').textContent=japanese?'北海道・国道230号':'HOKKAIDO · ROUTE 230';
+ document.querySelector('#locationSub').textContent=japanese?'定山渓エリア · インテグラ タイプR':'JOZANKEI AREA · INTEGRA TYPE R';
+ document.querySelector('#helpText').textContent=japanese?'W / ↑ アクセル　 S / ↓ ブレーキ　 A D / ← → 操舵　 C カメラ':'W / ↑ ACCELERATE　 S / ↓ BRAKE　 A D / ← → STEER　 C CAMERA';
+ document.querySelector('#cameraLabel').textContent=japanese?(cameraMode?'車内視点':'追従カメラ'):(cameraMode?'COCKPIT CAMERA':'CHASE CAMERA');
+ languageToggle.textContent=japanese?'English':'日本語';
+}
+languageToggle.addEventListener('click',()=>{language=language==='en'?'ja':'en';updateLanguage();});
+updateLanguage();
 const target=new THREE.Vector3();
 const clock=new THREE.Clock();
 function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.04);
