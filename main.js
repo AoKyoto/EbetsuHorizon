@@ -16,20 +16,38 @@ scene.add(new THREE.HemisphereLight(0xe5f4ff,0x52634c,2.0));
 const sun=new THREE.DirectionalLight(0xfff0d8,2.2);sun.position.set(-45,75,-30);sun.castShadow=true;scene.add(sun);
 const ground=new THREE.Mesh(new THREE.PlaneGeometry(700,700),new THREE.MeshStandardMaterial({color:0x617d50}));ground.rotation.x=-Math.PI/2;ground.position.y=-.16;ground.receiveShadow=true;scene.add(ground);
 
-// Broad two-lane mountain road, built in repeating sections for an endless-feeling first test.
-const roadMat=new THREE.MeshStandardMaterial({color:0x30343a,roughness:.95});
-const road=new THREE.Mesh(new THREE.PlaneGeometry(12,520),roadMat);road.rotation.x=-Math.PI/2;road.position.set(0,0,-175);road.receiveShadow=true;scene.add(road);
+// Endless-feeling scenic Hokkaido road: gentle procedural bends.
+const roadMat=new THREE.MeshStandardMaterial({color:0x30343a,roughness:.96});
 const edgeMat=new THREE.MeshStandardMaterial({color:0xe5e2d6});
-for(const x of [-5.65,5.65]){const line=new THREE.Mesh(new THREE.BoxGeometry(.13,.025,520),edgeMat);line.position.set(x,.025,-175);scene.add(line)}
 const dashMat=new THREE.MeshStandardMaterial({color:0xe9e4ce});
-for(let z=75;z>-430;z-=12){const d=new THREE.Mesh(new THREE.BoxGeometry(.14,.025,5),dashMat);d.position.set(0,.03,z);scene.add(d)}
-// Distant forested hills.
-for(let i=0;i<24;i++){const h=18+Math.random()*32;const hill=new THREE.Mesh(new THREE.ConeGeometry(24+Math.random()*24,h,5),new THREE.MeshStandardMaterial({color:i%2?0x526f58:0x657c60}));hill.position.set((i%2?1:-1)*(35+Math.random()*70),h/2-1,-80-Math.random()*300);scene.add(hill)}
-// Roadside conifers.
+function roadX(z){return 9*Math.sin(z*.0028)+3.5*Math.sin(z*.0061)}
+function roadSlope(z){return (roadX(z+1)-roadX(z-1))*.5}
+const roadPositions=[],roadIndices=[],edgeL=[],edgeR=[];
+const roadLength=3600,roadSteps=900;
+for(let i=0;i<=roadSteps;i++){
+ const z=180-i*(roadLength/roadSteps),x=roadX(z),w=6;
+ roadPositions.push(x-w,0,z,x+w,0,z);
+ edgeL.push(x-w+.22,.035,z,x-w+.22,.035,z-.04);
+ edgeR.push(x+w-.22,.035,z,x+w-.22,.035,z-.04);
+ if(i<roadSteps){const n=i*2;roadIndices.push(n,n+1,n+2,n+1,n+3,n+2)}
+}
+const roadGeo=new THREE.BufferGeometry();
+roadGeo.setAttribute('position',new THREE.Float32BufferAttribute(roadPositions,3));roadGeo.setIndex(roadIndices);roadGeo.computeVertexNormals();
+const road=new THREE.Mesh(roadGeo,roadMat);road.receiveShadow=true;scene.add(road);
+function makeLine(points,material){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(points,3));const m=new THREE.Line(g,material);scene.add(m)}
+const leftPts=[],rightPts=[];
+for(let z=180;z>-3420;z-=4){const x=roadX(z);leftPts.push(x-5.65,.045,z);rightPts.push(x+5.65,.045,z)}
+makeLine(leftPts,edgeMat);makeLine(rightPts,edgeMat);
+// Broken centre line follows every bend.
+for(let z=170;z>-3420;z-=18){const x=roadX(z);const d=new THREE.Mesh(new THREE.BoxGeometry(.14,.025,7),dashMat);d.position.set(x,.045,z);scene.add(d)}
+// Soft rolling terrain and forest placed relative to the winding road.
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(1200,4200),new THREE.MeshStandardMaterial({color:0x617d50,roughness:1}));
+ground.rotation.x=-Math.PI/2;ground.position.set(0,-.22,-1650);ground.receiveShadow=true;scene.add(ground);
+for(let i=0;i<30;i++){const h=16+Math.random()*34;const hill=new THREE.Mesh(new THREE.ConeGeometry(28+Math.random()*35,h,6),new THREE.MeshStandardMaterial({color:i%2?0x526f58:0x657c60}));const z=-80-Math.random()*2900;hill.position.set(roadX(z)+(i%2?1:-1)*(55+Math.random()*110),h/2-1,z);scene.add(hill)}
 const trees=[];
 const trunkMat=new THREE.MeshStandardMaterial({color:0x594333});
 const leafMats=[0x244b3a,0x315c45,0x3c674b].map(c=>new THREE.MeshStandardMaterial({color:c}));
-for(let z=95;z>-420;z-=9){for(const side of [-1,1]){const x=side*(10+Math.random()*10);const group=new THREE.Group();const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.16,.24,1.7,6),trunkMat);trunk.position.y=.85;group.add(trunk);const crown=new THREE.Mesh(new THREE.ConeGeometry(1.4+Math.random(),4+Math.random()*3,7),leafMats[Math.floor(Math.random()*3)]);crown.position.y=3.3;group.add(crown);group.position.set(x,0,z);scene.add(group);trees.push(group)}}
+for(let z=165;z>-3400;z-=13){for(const side of [-1,1]){const x=roadX(z)+side*(10+Math.random()*24);const group=new THREE.Group();const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.16,.24,1.7,6),trunkMat);trunk.position.y=.85;group.add(trunk);const crown=new THREE.Mesh(new THREE.ConeGeometry(1.4+Math.random(),4+Math.random()*3,7),leafMats[Math.floor(Math.random()*3)]);crown.position.y=3.3;group.add(crown);group.position.set(x,0,z);scene.add(group);trees.push(group)}}
 // Simple roadside sign.
 const sign=new THREE.Group();const post=new THREE.Mesh(new THREE.BoxGeometry(.14,3,.14),new THREE.MeshStandardMaterial({color:0xddddcf}));post.position.y=1.5;sign.add(post);const board=new THREE.Mesh(new THREE.BoxGeometry(2.8,1.15,.13),new THREE.MeshStandardMaterial({color:0x17633d}));board.position.set(0,3.15,0);sign.add(board);sign.position.set(8,0,-32);scene.add(sign);
 
@@ -79,7 +97,7 @@ part(new THREE.BoxGeometry(.18,.12,.035),redMat,0,.91,-2.25);
 for(const x of [-.965,.965])part(new THREE.BoxGeometry(.42,.12,.025),redMat,x,.83,.35);
 car.position.set(0,0,8);
 
-let speed=0,steer=0,cameraMode=0;const keys={};
+let speed=0,steer=0,cameraMode=0,laneOffset=0;const keys={};
 addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key.toLowerCase()==='c'){cameraMode=1-cameraMode;document.querySelector('#cameraLabel').textContent=cameraMode?'COCKPIT CAMERA':'CHASE CAMERA'}});
 addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
 const speedEl=document.querySelector('#speed');
@@ -87,17 +105,17 @@ const target=new THREE.Vector3();
 const clock=new THREE.Clock();
 function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.04);
  const forward=keys.w||keys.arrowup,brake=keys.s||keys.arrowdown,left=keys.a||keys.arrowleft,right=keys.d||keys.arrowright;
- if(forward)speed+=34*dt;else speed-=10*dt;if(brake)speed-=48*dt;speed=THREE.MathUtils.clamp(speed,0,190);
- const steerInput=(right?1:0)-(left?1:0);steer=THREE.MathUtils.damp(steer,steerInput,.18,dt);
- car.rotation.y-=steer*(.65+speed/190*.8)*dt;car.position.x+=Math.sin(car.rotation.y)*speed*.12*dt;car.position.x=THREE.MathUtils.clamp(car.position.x,-4.5,4.5);
- // Keep the car in the playable section while the scenery scrolls past.
- const travel=speed*.23*dt;for(const obj of trees){obj.position.z+=travel;if(obj.position.z>100)obj.position.z-=520}
- for(const obj of [road]){} 
- // Dashed center markings move to simulate forward travel.
- scene.children.forEach(o=>{if(o.userData.dash){o.position.z+=travel;if(o.position.z>95)o.position.z-=520}});
- if(cameraMode===0){const behind=new THREE.Vector3(Math.sin(car.rotation.y)*8,5.1,Math.cos(car.rotation.y)*8);camera.position.lerp(car.position.clone().add(new THREE.Vector3(behind.x,behind.y,behind.z)),.09);target.copy(car.position).add(new THREE.Vector3(0,1,-5));}
- else{camera.position.copy(car.position).add(new THREE.Vector3(0,1.55,0));camera.rotation.set(0,car.rotation.y,0);}
- if(cameraMode===0)camera.lookAt(target);
+ if(forward)speed+=22*dt;else speed-=5*dt;if(brake)speed-=34*dt;speed=THREE.MathUtils.clamp(speed,0,125);
+ const steerInput=(right?1:0)-(left?1:0);steer=THREE.MathUtils.damp(steer,steerInput,.12,dt);
+ laneOffset=THREE.MathUtils.clamp(laneOffset+steer*speed*.34*dt,-4.4,4.4);
+ car.position.z-=speed*.34*dt;
+ if(car.position.z < -3200)car.position.z=170;
+ const baseX=roadX(car.position.z),slope=roadSlope(car.position.z);
+ car.position.x=baseX+laneOffset;
+ car.rotation.y=Math.atan(slope)+steer*.12;
+ const yaw=car.rotation.y;
+ if(cameraMode===0){const behind=new THREE.Vector3(Math.sin(yaw)*8,5.1,Math.cos(yaw)*8);camera.position.lerp(car.position.clone().add(new THREE.Vector3(behind.x,behind.y,behind.z)),.08);target.copy(car.position).add(new THREE.Vector3(Math.sin(yaw)*-1,1,-5));camera.lookAt(target);}
+ else{camera.position.copy(car.position).add(new THREE.Vector3(0,1.55,0));camera.rotation.set(0,yaw,0);}
  speedEl.textContent=String(Math.round(speed)).padStart(3,'0');renderer.render(scene,camera);
 }
 animate();
