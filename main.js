@@ -62,7 +62,7 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
  // Dashed center markings move to simulate forward travel.
  scene.children.forEach(o=>{if(o.userData.dash){o.position.z+=travel;if(o.position.z>95)o.position.z-=520}});
  if(cameraMode===0){const behind=new THREE.Vector3(Math.sin(car.rotation.y)*8,5.1,Math.cos(car.rotation.y)*8);camera.position.lerp(car.position.clone().add(new THREE.Vector3(behind.x,behind.y,behind.z)),.09);target.copy(car.position).add(new THREE.Vector3(0,1,-5));}
- else{camera.position.copy(car.position).add(new THREE.Vector3(0,1.55,0));camera.rotation.set(0,car.rotation.y,0);camera.rotateY(Math.PI);}
+ else{camera.position.copy(car.position).add(new THREE.Vector3(0,1.55,0));camera.rotation.set(0,car.rotation.y,0);}
  if(cameraMode===0)camera.lookAt(target);
  speedEl.textContent=String(Math.round(speed)).padStart(3,'0');renderer.render(scene,camera);
 }
