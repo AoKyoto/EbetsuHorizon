@@ -63,6 +63,10 @@ for(let i=0;i<15;i++){
  for(let j=0;j<4;j++){const puff=new THREE.Mesh(new THREE.SphereGeometry(5+Math.random()*3,8,6),cloudMat);puff.position.set(j*6,Math.random()*2,Math.random()*2);cloud.add(puff)}
  cloud.position.set(-260+Math.random()*520,65+Math.random()*45,-250-Math.random()*2700);cloud.scale.setScalar(.8+Math.random()*.8);scene.add(cloud);
 }
+// Lightweight XZ hitboxes for solid roadside scenery.
+const staticHitboxes=[];
+function addStaticHitbox(x,z,radius){staticHitboxes.push({x,z,radius});}
+
 // White roadside guide posts make the road feel like a real Hokkaido route.
 const postMat=new THREE.MeshStandardMaterial({color:0xf0eee4});
 const reflectorMat=new THREE.MeshStandardMaterial({color:0xd84c3c,emissive:0x40100a});
@@ -85,9 +89,6 @@ const ground=new THREE.Mesh(new THREE.PlaneGeometry(1200,4200),new THREE.MeshSta
 ground.rotation.x=-Math.PI/2;ground.position.set(0,-.22,-1650);ground.receiveShadow=true;scene.add(ground);
 for(let i=0;i<30;i++){const h=16+Math.random()*34;const hill=new THREE.Mesh(new THREE.ConeGeometry(28+Math.random()*35,h,6),new THREE.MeshStandardMaterial({color:i%2?0x526f58:0x657c60}));const z=-80-Math.random()*2900;hill.position.set(roadX(z)+(i%2?1:-1)*(55+Math.random()*110),h/2-1,z);scene.add(hill)}
 const trees=[];
-// Lightweight XZ hitboxes for solid roadside scenery.
-const staticHitboxes=[];
-function addStaticHitbox(x,z,radius){staticHitboxes.push({x,z,radius});}
 const trunkMat=new THREE.MeshStandardMaterial({color:0x594333});
 const leafMats=[0x244b3a,0x315c45,0x3c674b].map(c=>new THREE.MeshStandardMaterial({color:c}));
 for(let z=165;z>-3400;z-=26){for(const side of [-1,1]){const x=roadX(z)+side*(10+Math.random()*24);const group=new THREE.Group();const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.16,.24,1.7,6),trunkMat);trunk.position.y=.85;group.add(trunk);const crown=new THREE.Mesh(new THREE.ConeGeometry(1.4+Math.random(),4+Math.random()*3,7),leafMats[Math.floor(Math.random()*3)]);crown.position.y=3.3;group.add(crown);group.position.set(x,0,z);scene.add(group);trees.push(group);addStaticHitbox(x,z,1.25)}}
