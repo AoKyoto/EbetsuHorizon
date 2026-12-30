@@ -119,6 +119,37 @@ gltfLoader.load('./honda_integra_dc2_type-r_1995.glb',(gltf)=>{
  console.error('Could not load the Integra GLB:',error);
 });
 
+// Load the user's Japanese road-sign collection and distribute its individual
+// top-level sign models along Route 230. The source GLB is loaded only once.
+gltfLoader.load('./japanese_road_signs_28_road_signs_and_more.glb',(gltf)=>{
+ const signModels=gltf.scene.children.filter(child=>child.isObject3D);
+ const count=Math.min(signModels.length,28);
+ for(let i=0;i<count;i++){
+  const signModel=signModels[i].clone(true);
+  signModel.updateMatrixWorld(true);
+  const bounds=new THREE.Box3().setFromObject(signModel);
+  const size=bounds.getSize(new THREE.Vector3());
+  const center=bounds.getCenter(new THREE.Vector3());
+  if(!Number.isFinite(size.y)||size.y<.01)continue;
+  const scale=3.2/size.y;
+  signModel.scale.multiplyScalar(scale);
+  signModel.position.set(-center.x*scale,-bounds.min.y*scale,-center.z*scale);
+  signModel.traverse(object=>{
+   if(object.isMesh){object.castShadow=true;object.receiveShadow=true;}
+  });
+  const z=-90-i*112;
+  const side=i%2===0?1:-1;
+  const holder=new THREE.Group();
+  holder.add(signModel);
+  holder.position.set(roadX(z)+side*9.5,0,z);
+  holder.rotation.y=side===1?-Math.PI/2:Math.PI/2;
+  scene.add(holder);
+ }
+ console.info('Japanese road signs loaded:',count);
+},undefined,(error)=>{
+ console.error('Could not load the Japanese road-sign GLB:',error);
+});
+
 
 let speed=0,steer=0,cameraMode=0,laneOffset=0;const keys={};
 addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key.toLowerCase()==='c'){cameraMode=1-cameraMode;document.querySelector('#cameraLabel').textContent=language==='ja'?(cameraMode?'車内視点':'追従カメラ'):(cameraMode?'COCKPIT CAMERA':'CHASE CAMERA')}});
