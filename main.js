@@ -6,11 +6,10 @@ const scene=new THREE.Scene();
 scene.background=new THREE.Color(0x9dbdce);
 scene.fog=new THREE.Fog(0x9dbdce,75,270);
 const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,600);
-const renderer=new THREE.WebGLRenderer({antialias:true});
-renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));
+const renderer=new THREE.WebGLRenderer({antialias:false, powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.25));
 renderer.setSize(innerWidth,innerHeight);
-renderer.shadowMap.enabled=true;
-renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.shadowMap.enabled=false;
 mount.appendChild(renderer.domElement);
 
 scene.add(new THREE.HemisphereLight(0xe5f4ff,0x52634c,2.0));
@@ -46,9 +45,7 @@ scene.fog=new THREE.FogExp2(0x91b9d0,.00165);
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure=1.12;
-sun.castShadow=true;
-sun.shadow.mapSize.set(1024,1024);
-sun.shadow.camera.left=-90;sun.shadow.camera.right=90;sun.shadow.camera.top=90;sun.shadow.camera.bottom=-90;
+sun.castShadow=false;
 const mountainMats=[0x718b91,0x82999a,0x9aaba4].map(color=>new THREE.MeshStandardMaterial({color,roughness:1}));
 for(let i=0;i<22;i++){
  const z=-120-i*145;
@@ -90,7 +87,7 @@ for(let i=0;i<30;i++){const h=16+Math.random()*34;const hill=new THREE.Mesh(new 
 const trees=[];
 const trunkMat=new THREE.MeshStandardMaterial({color:0x594333});
 const leafMats=[0x244b3a,0x315c45,0x3c674b].map(c=>new THREE.MeshStandardMaterial({color:c}));
-for(let z=165;z>-3400;z-=13){for(const side of [-1,1]){const x=roadX(z)+side*(10+Math.random()*24);const group=new THREE.Group();const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.16,.24,1.7,6),trunkMat);trunk.position.y=.85;group.add(trunk);const crown=new THREE.Mesh(new THREE.ConeGeometry(1.4+Math.random(),4+Math.random()*3,7),leafMats[Math.floor(Math.random()*3)]);crown.position.y=3.3;group.add(crown);group.position.set(x,0,z);scene.add(group);trees.push(group)}}
+for(let z=165;z>-3400;z-=26){for(const side of [-1,1]){const x=roadX(z)+side*(10+Math.random()*24);const group=new THREE.Group();const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.16,.24,1.7,6),trunkMat);trunk.position.y=.85;group.add(trunk);const crown=new THREE.Mesh(new THREE.ConeGeometry(1.4+Math.random(),4+Math.random()*3,7),leafMats[Math.floor(Math.random()*3)]);crown.position.y=3.3;group.add(crown);group.position.set(x,0,z);scene.add(group);trees.push(group)}}
 // Simple roadside sign.
 const sign=new THREE.Group();const post=new THREE.Mesh(new THREE.BoxGeometry(.14,3,.14),new THREE.MeshStandardMaterial({color:0xddddcf}));post.position.y=1.5;sign.add(post);const board=new THREE.Mesh(new THREE.BoxGeometry(2.8,1.15,.13),new THREE.MeshStandardMaterial({color:0x17633d}));board.position.set(0,3.15,0);sign.add(board);sign.position.set(8,0,-32);scene.add(sign);
 
@@ -111,7 +108,7 @@ gltfLoader.load('./honda_integra_dc2_type-r_1995.glb',(gltf)=>{
  model.scale.setScalar(scale);
  model.position.set(-center.x*scale,-bounds.min.y*scale,-center.z*scale);
  model.traverse((object)=>{
-  if(object.isMesh){object.castShadow=true;object.receiveShadow=true;}
+  if(object.isMesh){object.castShadow=false;object.receiveShadow=false;}
  });
  car.add(model);
  integraLoaded=true;
@@ -130,19 +127,42 @@ gltfLoader.load('./cherry_mountain_-_super_drift_3d.glb',(gltf)=>{
  const scale=460/longest;
  mountainMap.scale.setScalar(scale);
  mountainMap.position.set(roadX(-1250)-center.x*scale, -bounds.min.y*scale, -1250-center.z*scale);
- mountainMap.traverse(object=>{if(object.isMesh){object.castShadow=true;object.receiveShadow=true;}});
+ mountainMap.traverse(object=>{if(object.isMesh){object.castShadow=false;object.receiveShadow=false;}});
  scene.add(mountainMap);
  console.info('Cherry Mountain map loaded');
 },undefined,error=>console.error('Could not load Cherry Mountain map:',error));
 
-// Ambient traffic: lightweight cars that cruise in the same direction as the player.
+// Ambient traffic: visible low-poly fallback cars appear immediately, then GLBs replace them when ready.
 const traffic=[];
+function makeTrafficFallback(color,accent){
+ const g=new THREE.Group();
+ const body=new THREE.Mesh(new THREE.BoxGeometry(2.05,.72,4.05),new THREE.MeshStandardMaterial({color,roughness:.8}));
+ body.position.y=.72;g.add(body);
+ const cabin=new THREE.Mesh(new THREE.BoxGeometry(1.55,.66,1.85),new THREE.MeshStandardMaterial({color:0x9bb9c5,roughness:.45,metalness:.1}));
+ cabin.position.set(0,1.36,-.12);g.add(cabin);
+ const bumper=new THREE.Mesh(new THREE.BoxGeometry(2.08,.2,.16),new THREE.MeshStandardMaterial({color:accent}));
+ bumper.position.set(0,.52,-2.02);g.add(bumper);
+ const wheelMat=new THREE.MeshStandardMaterial({color:0x17191c});
+ for(const x of [-.94,.94])for(const z of [-1.25,1.25]){
+  const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.36,.36,.18,10),wheelMat);
+  wheel.rotation.z=Math.PI/2;wheel.position.set(x,.43,z);g.add(wheel);
+ }
+ return g;
+}
 const trafficFiles=[
  './toon_japan__nissan_silvia_s13.glb',
  './toon_japan__toyota_corolla_ae86.glb',
  './japanese_police_car_low_poly.glb'
 ];
 function addTrafficModel(url,index){
+ const z=-38-index*28;
+ const vehicle=new THREE.Group();
+ const fallback=makeTrafficFallback([0x294d77,0xf0f0e8,0xffffff][index],[0xeeeeee,0xd43d35,0xd43d35][index]);
+ vehicle.add(fallback);
+ vehicle.position.set(roadX(z)+(index===0?-2.1:2.1),0,z);
+ vehicle.userData.cruiseSpeed=17+index*2;
+ vehicle.userData.lane=index===0?-2.1:2.1;
+ scene.add(vehicle);traffic.push(vehicle);
  gltfLoader.load(url,(gltf)=>{
   const model=gltf.scene;
   model.updateMatrixWorld(true);
@@ -152,14 +172,9 @@ function addTrafficModel(url,index){
   const scale=3.9/Math.max(size.x,size.y,size.z);
   model.scale.setScalar(scale);
   model.position.set(-center.x*scale,-bounds.min.y*scale,-center.z*scale);
-  model.traverse(object=>{if(object.isMesh){object.castShadow=true;object.receiveShadow=true;}});
-  const vehicle=new THREE.Group();
+  model.traverse(object=>{if(object.isMesh){object.castShadow=false;object.receiveShadow=false;}});
+  vehicle.remove(fallback);
   vehicle.add(model);
-  vehicle.position.set(roadX(-65-index*95)+(index%2===0?-2.1:2.1),0,-65-index*95);
-  vehicle.userData.cruiseSpeed=17+index*2;
-  vehicle.userData.lane=index%2===0?-2.1:2.1;
-  scene.add(vehicle);
-  traffic.push(vehicle);
  },undefined,error=>console.warn('Traffic model unavailable:',url,error));
 }
 trafficFiles.forEach(addTrafficModel);
@@ -174,45 +189,17 @@ gltfLoader.load('./vending_machine2k_retro-futuristic.glb',(gltf)=>{
  const scale=2.5/Math.max(size.x,size.y,size.z);
  machine.scale.setScalar(scale);
  machine.position.set(-center.x*scale,-bounds.min.y*scale,-center.z*scale);
- machine.traverse(object=>{if(object.isMesh){object.castShadow=true;object.receiveShadow=true;}});
+ machine.traverse(object=>{if(object.isMesh){object.castShadow=false;object.receiveShadow=false;}});
  const stop=new THREE.Group();stop.add(machine);
  stop.position.set(roadX(-235)+10,0,-235);scene.add(stop);
 },undefined,error=>console.warn('Vending machine unavailable:',error));
 
-// Load the user's Japanese road-sign collection and distribute its individual
-// top-level sign models along Route 230. The source GLB is loaded only once.
-gltfLoader.load('./japanese_road_signs_28_road_signs_and_more.glb',(gltf)=>{
- const signModels=gltf.scene.children.filter(child=>child.isObject3D);
- const count=Math.min(signModels.length,28);
- for(let i=0;i<count;i++){
-  const signModel=signModels[i].clone(true);
-  signModel.updateMatrixWorld(true);
-  const bounds=new THREE.Box3().setFromObject(signModel);
-  const size=bounds.getSize(new THREE.Vector3());
-  const center=bounds.getCenter(new THREE.Vector3());
-  if(!Number.isFinite(size.y)||size.y<.01)continue;
-  const scale=3.2/size.y;
-  signModel.scale.multiplyScalar(scale);
-  signModel.position.set(-center.x*scale,-bounds.min.y*scale,-center.z*scale);
-  signModel.traverse(object=>{
-   if(object.isMesh){object.castShadow=true;object.receiveShadow=true;}
-  });
-  const z=-90-i*112;
-  const side=i%2===0?1:-1;
-  const holder=new THREE.Group();
-  holder.add(signModel);
-  holder.position.set(roadX(z)+side*9.5,0,z);
-  holder.rotation.y=side===1?-Math.PI/2:Math.PI/2;
-  scene.add(holder);
- }
- console.info('Japanese road signs loaded:',count);
-},undefined,(error)=>{
- console.error('Could not load the Japanese road-sign GLB:',error);
-});
+// The 25 MB sign collection is skipped in V1; the lightweight built-in sign keeps startup fast.
+
 
 
 let speed=0,steer=0,cameraMode=0,laneOffset=0;const keys={};
-addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key.toLowerCase()==='c'){cameraMode=1-cameraMode;document.querySelector('#cameraLabel').textContent=language==='ja'?(cameraMode?'車内視点':'追従カメラ'):(cameraMode?'COCKPIT CAMERA':'CHASE CAMERA')}});
+addEventListener('keydown',e=>{const key=e.key.toLowerCase();if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(key))e.preventDefault();keys[key]=true;if(key==='c'){cameraMode=1-cameraMode;document.querySelector('#cameraLabel').textContent=language==='ja'?(cameraMode?'車内視点':'追従カメラ'):(cameraMode?'COCKPIT CAMERA':'CHASE CAMERA')}});
 addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
 const speedEl=document.querySelector('#speed');
 let language='en';
@@ -234,7 +221,7 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
  const forward=keys.w||keys.arrowup,brake=keys.s||keys.arrowdown,left=keys.a||keys.arrowleft,right=keys.d||keys.arrowright;
  if(forward)speed+=22*dt;else speed-=5*dt;if(brake)speed-=34*dt;speed=THREE.MathUtils.clamp(speed,0,125);
  const steerInput=(right?1:0)-(left?1:0);steer=THREE.MathUtils.damp(steer,steerInput,.12,dt);
- laneOffset=THREE.MathUtils.clamp(laneOffset+steer*speed*.34*dt,-4.4,4.4);
+ laneOffset=THREE.MathUtils.clamp(laneOffset+steer*(1.5+speed*.34)*dt,-4.4,4.4);
  car.position.z-=speed*.34*dt;
  if(car.position.z < -3200)car.position.z=170;
  const baseX=roadX(car.position.z),slope=roadSlope(car.position.z);
