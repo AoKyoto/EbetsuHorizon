@@ -103,14 +103,16 @@ playerBody.position.y=.72;playerFallback.add(playerBody);
 const playerCabin=new THREE.Mesh(new THREE.BoxGeometry(1.55,.66,1.85),new THREE.MeshStandardMaterial({color:0x263b49,roughness:.45}));
 playerCabin.position.set(0,1.36,-.12);playerFallback.add(playerCabin);
 const playerWheelMat=new THREE.MeshStandardMaterial({color:0x17191c});
+const playerWheelMeshes=[];
 for(const x of [-.94,.94])for(const z of [-1.25,1.25]){
  const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.36,.36,.18,10),playerWheelMat);
- wheel.rotation.z=Math.PI/2;wheel.position.set(x,.43,z);playerFallback.add(wheel);
+ wheel.rotation.z=Math.PI/2;wheel.position.set(x,.43,z);playerFallback.add(wheel);playerWheelMeshes.push(wheel);
 }
 car.add(playerFallback);
 scene.add(car);
 car.position.set(0,0,8);
 let integraLoaded=false;
+let modelWheelMeshes=[];
 const gltfLoader=new GLTFLoader();
 gltfLoader.load('./honda_integra_dc2_type-r_1995.glb',(gltf)=>{
  const model=gltf.scene;
@@ -125,7 +127,10 @@ gltfLoader.load('./honda_integra_dc2_type-r_1995.glb',(gltf)=>{
  // The source model faces the opposite direction from the game's -Z road direction.
  model.rotation.y=Math.PI;
  model.traverse((object)=>{
-  if(object.isMesh){object.castShadow=false;object.receiveShadow=false;}
+  if(object.isMesh){
+   object.castShadow=false;object.receiveShadow=false;
+   if(/wheel|tire|tyre|rim/i.test(object.name))modelWheelMeshes.push(object);
+  }
  });
  car.remove(playerFallback);
  car.add(model);
@@ -188,7 +193,7 @@ scene.add(viewpointSign);addStaticHitbox(viewpointSign.position.x,-1110,2.1);
 // Ambient traffic: visible low-poly fallback cars appear immediately, then GLBs replace them when ready.
 const traffic=[];
 function makeTrafficFallback(color,accent){
- const g=new THREE.Group();
+ const g=new THREE.Group();g.userData.wheels=[];
  const body=new THREE.Mesh(new THREE.BoxGeometry(2.05,.72,4.05),new THREE.MeshStandardMaterial({color,roughness:.8}));
  body.position.y=.72;g.add(body);
  const cabin=new THREE.Mesh(new THREE.BoxGeometry(1.55,.66,1.85),new THREE.MeshStandardMaterial({color:0x9bb9c5,roughness:.45,metalness:.1}));
@@ -198,7 +203,7 @@ function makeTrafficFallback(color,accent){
  const wheelMat=new THREE.MeshStandardMaterial({color:0x17191c});
  for(const x of [-.94,.94])for(const z of [-1.25,1.25]){
   const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.36,.36,.18,10),wheelMat);
-  wheel.rotation.z=Math.PI/2;wheel.position.set(x,.43,z);g.add(wheel);
+  wheel.rotation.z=Math.PI/2;wheel.position.set(x,.43,z);g.add(wheel);g.userData.wheels.push(wheel);
  }
  return g;
 }
@@ -212,6 +217,8 @@ function addTrafficModel(url,index){
  const vehicle=new THREE.Group();
  const fallback=makeTrafficFallback([0x294d77,0xf0f0e8,0xffffff][index],[0xeeeeee,0xd43d35,0xd43d35][index]);
  vehicle.add(fallback);
+ vehicle.userData.fallbackWheels=fallback.userData.wheels;
+ vehicle.userData.modelWheels=[];
  vehicle.position.set(roadX(z)+(index===0?-2.1:2.1),0,z);
  vehicle.userData.cruiseSpeed=17+index*2;
  vehicle.userData.lane=index===0?-2.1:2.1;
@@ -225,7 +232,7 @@ function addTrafficModel(url,index){
   const scale=3.9/Math.max(size.x,size.y,size.z);
   model.scale.setScalar(scale);
   model.position.set(-center.x*scale,-bounds.min.y*scale,-center.z*scale);
-  model.traverse(object=>{if(object.isMesh){object.castShadow=false;object.receiveShadow=false;}});
+  model.traverse(object=>{if(object.isMesh){object.castShadow=false;object.receiveShadow=false;if(/wheel|tire|tyre|rim/i.test(object.name))vehicle.userData.modelWheels.push(object);}});
   vehicle.remove(fallback);
   vehicle.add(model);
  },undefined,error=>console.warn('Traffic model unavailable:',url,error));
@@ -284,8 +291,17 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
  const baseX=roadX(car.position.z),slope=roadSlope(car.position.z);
  car.position.x=baseX+laneOffset;
  car.rotation.y=Math.atan(slope)+steer*.12;
- // Keep ambient traffic moving and recycle it behind the player.
+ // Spin the visible player wheels; steer the front pair on the simple fallback car.
+ const wheelTurn=speed*dt/0.36;
+ for(let i=0;i<playerWheelMeshes.length;i++){
+  playerWheelMeshes[i].rotation.y+=wheelTurn;
+  if(i<2)playerWheelMeshes[i].rotation.x=steer*.28;
+ }
+ for(const wheel of modelWheelMeshes)wheel.rotation.x+=wheelTurn;
+ // Keep ambient traffic moving, rotate their wheels, and recycle them behind the player.
  for(const vehicle of traffic){
+  for(const wheel of vehicle.userData.fallbackWheels||[])wheel.rotation.y+=vehicle.userData.cruiseSpeed*dt/0.36;
+  for(const wheel of vehicle.userData.modelWheels||[])wheel.rotation.x+=vehicle.userData.cruiseSpeed*dt/0.36;
   vehicle.position.z-=vehicle.userData.cruiseSpeed*dt;
   if(vehicle.position.z<car.position.z-150)vehicle.position.z=car.position.z+520+Math.random()*180;
   vehicle.position.x=roadX(vehicle.position.z)+vehicle.userData.lane;
