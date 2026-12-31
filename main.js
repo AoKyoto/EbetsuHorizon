@@ -143,9 +143,9 @@ gltfLoader.load('./cherry_mountain_-_super_drift_3d.glb',(gltf)=>{
  const center=bounds.getCenter(new THREE.Vector3());
  const longest=Math.max(size.x,size.y,size.z);
  // Bring the supplied landmark close enough to read as the destination, and sit its lowest point on the terrain.
- const scale=300/longest;
+ const scale=360/longest;
  mountainMap.scale.setScalar(scale);
- mountainMap.position.set(roadX(-920)+95-center.x*scale, -bounds.min.y*scale, -920-center.z*scale);
+ mountainMap.position.set(roadX(-760)+32-center.x*scale, -bounds.min.y*scale, -760-center.z*scale);
  mountainMap.traverse(object=>{if(object.isMesh){object.castShadow=false;object.receiveShadow=false;}});
  scene.add(mountainMap);
  // Mesh-level XZ boxes: keep broad terrain pieces, skip only extremely large ground slabs.
