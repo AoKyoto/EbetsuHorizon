@@ -66,6 +66,21 @@ for(let i=0;i<15;i++){
 // Lightweight XZ hitboxes for solid roadside scenery.
 const staticHitboxes=[];
 function addStaticHitbox(x,z,radius){staticHitboxes.push({x,z,radius});}
+// Car footprint: half width and half length, used by every collision check.
+const CAR_HALF_W=.95,CAR_HALF_L=2.2;
+function overlapsStatic(x,z){
+ return staticHitboxes.some(hit=>{
+  if(hit.box)return x+CAR_HALF_W>hit.box.min.x&&x-CAR_HALF_W<hit.box.max.x&&z+CAR_HALF_L>hit.box.min.z&&z-CAR_HALF_L<hit.box.max.z;
+  return Math.hypot(Math.max(Math.abs(hit.x-x)-CAR_HALF_W,0),Math.max(Math.abs(hit.z-z)-CAR_HALF_L,0))<hit.radius;
+ });
+}
+// True if a box reaches into the drivable part of the road (lane offset is limited to 4.4).
+function blocksRoad(box){
+ for(let z=box.min.z-CAR_HALF_L;z<=box.max.z+CAR_HALF_L;z+=1){
+  if(box.min.x<roadX(z)+4.4+CAR_HALF_W&&box.max.x>roadX(z)-4.4-CAR_HALF_W)return true;
+ }
+ return false;
+}
 
 // White roadside guide posts make the road feel like a real Hokkaido route.
 const postMat=new THREE.MeshStandardMaterial({color:0xf0eee4});
@@ -75,7 +90,7 @@ for(let z=150;z>-3350;z-=34){
   const postGroup=new THREE.Group();
   const pole=new THREE.Mesh(new THREE.BoxGeometry(.16,1.15,.16),postMat);pole.position.y=.58;postGroup.add(pole);
   const reflector=new THREE.Mesh(new THREE.BoxGeometry(.19,.2,.06),reflectorMat);reflector.position.set(0,.9,side*.09);postGroup.add(reflector);
-  postGroup.position.set(roadX(z)+side*7.2,0,z);scene.add(postGroup);addStaticHitbox(postGroup.position.x,z,.9);
+  postGroup.position.set(roadX(z)+side*7.2,0,z);scene.add(postGroup);addStaticHitbox(postGroup.position.x,z,.15);
  }
 }
 // A few yellow-green verge patches break up the flat terrain without heavy geometry.
@@ -91,9 +106,9 @@ for(let i=0;i<30;i++){const h=16+Math.random()*34;const hill=new THREE.Mesh(new 
 const trees=[];
 const trunkMat=new THREE.MeshStandardMaterial({color:0x594333});
 const leafMats=[0x244b3a,0x315c45,0x3c674b].map(c=>new THREE.MeshStandardMaterial({color:c}));
-for(let z=165;z>-3400;z-=26){for(const side of [-1,1]){const x=roadX(z)+side*(10+Math.random()*24);const group=new THREE.Group();const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.16,.24,1.7,6),trunkMat);trunk.position.y=.85;group.add(trunk);const crown=new THREE.Mesh(new THREE.ConeGeometry(1.4+Math.random(),4+Math.random()*3,7),leafMats[Math.floor(Math.random()*3)]);crown.position.y=3.3;group.add(crown);group.position.set(x,0,z);scene.add(group);trees.push(group);addStaticHitbox(x,z,2.0)}}
+for(let z=165;z>-3400;z-=26){for(const side of [-1,1]){const x=roadX(z)+side*(10+Math.random()*24);const group=new THREE.Group();const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.16,.24,1.7,6),trunkMat);trunk.position.y=.85;group.add(trunk);const crown=new THREE.Mesh(new THREE.ConeGeometry(1.4+Math.random(),4+Math.random()*3,7),leafMats[Math.floor(Math.random()*3)]);crown.position.y=3.3;group.add(crown);group.position.set(x,0,z);scene.add(group);trees.push(group);addStaticHitbox(x,z,.5)}}
 // Simple roadside sign.
-const sign=new THREE.Group();const post=new THREE.Mesh(new THREE.BoxGeometry(.14,3,.14),new THREE.MeshStandardMaterial({color:0xddddcf}));post.position.y=1.5;sign.add(post);const board=new THREE.Mesh(new THREE.BoxGeometry(2.8,1.15,.13),new THREE.MeshStandardMaterial({color:0x17633d}));board.position.set(0,3.15,0);sign.add(board);sign.position.set(8,0,-32);scene.add(sign);addStaticHitbox(8,-32,1.8);
+const sign=new THREE.Group();const post=new THREE.Mesh(new THREE.BoxGeometry(.14,3,.14),new THREE.MeshStandardMaterial({color:0xddddcf}));post.position.y=1.5;sign.add(post);const board=new THREE.Mesh(new THREE.BoxGeometry(2.8,1.15,.13),new THREE.MeshStandardMaterial({color:0x17633d}));board.position.set(0,3.15,0);sign.add(board);sign.position.set(8,0,-32);scene.add(sign);addStaticHitbox(8,-32,.3);
 
 // First garage car: load the user's Honda Integra DC2 GLB.
 const car=new THREE.Group();
@@ -153,13 +168,13 @@ gltfLoader.load('./cherry_mountain_-_super_drift_3d.glb',(gltf)=>{
  mountainMap.position.set(roadX(-760)+32-center.x*scale, -bounds.min.y*scale, -760-center.z*scale);
  mountainMap.traverse(object=>{if(object.isMesh){object.castShadow=false;object.receiveShadow=false;}});
  scene.add(mountainMap);
- // Mesh-level XZ boxes: keep broad terrain pieces, skip only extremely large ground slabs.
+ // Mesh-level XZ boxes. A box around a large terrain mesh would wall off the road, so skip any that reach it.
  mountainMap.updateMatrixWorld(true);
  mountainMap.traverse(object=>{
   if(object.isMesh){
    const box=new THREE.Box3().setFromObject(object);
    const sx=box.max.x-box.min.x, sz=box.max.z-box.min.z;
-   if(sx>0.8 && sz>0.8 && sx<520 && sz<520){
+   if(sx>0.8 && sz>0.8 && !blocksRoad(box)){
     staticHitboxes.push({box});
    }
   }
@@ -180,7 +195,7 @@ for(let i=0;i<34;i++){
  const crown=new THREE.Mesh(new THREE.SphereGeometry(2.1+Math.random()*.8,8,6),i%3?blossomMat:blossomLightMat);
  crown.position.y=3.7;tree.add(crown);
  tree.position.set(x,0,z);scene.add(tree);
- addStaticHitbox(x,z,2.2);
+ addStaticHitbox(x,z,.5);
 }
 const viewpointSign=new THREE.Group();
 const viewPost=new THREE.Mesh(new THREE.BoxGeometry(.16,2.6,.16),postMat);
@@ -188,7 +203,7 @@ viewPost.position.y=1.3;viewpointSign.add(viewPost);
 const viewBoard=new THREE.Mesh(new THREE.BoxGeometry(3.8,1.15,.16),new THREE.MeshStandardMaterial({color:0x17633d}));
 viewBoard.position.y=2.65;viewpointSign.add(viewBoard);
 viewpointSign.position.set(roadX(-1110)+10,0,-1110);
-scene.add(viewpointSign);addStaticHitbox(viewpointSign.position.x,-1110,2.1);
+scene.add(viewpointSign);addStaticHitbox(viewpointSign.position.x,-1110,.3);
 
 // Ambient traffic: visible low-poly fallback cars appear immediately, then GLBs replace them when ready.
 const traffic=[];
@@ -251,7 +266,7 @@ gltfLoader.load('./vending_machine2k_retro-futuristic.glb',(gltf)=>{
  machine.position.set(-center.x*scale,-bounds.min.y*scale,-center.z*scale);
  machine.traverse(object=>{if(object.isMesh){object.castShadow=false;object.receiveShadow=false;}});
  const stop=new THREE.Group();stop.add(machine);
- stop.position.set(roadX(-235)+10,0,-235);scene.add(stop);addStaticHitbox(stop.position.x,-235,1.8);
+ stop.position.set(roadX(-235)+10,0,-235);scene.add(stop);addStaticHitbox(stop.position.x,-235,.9);
 },undefined,error=>console.warn('Vending machine unavailable:',error));
 
 // The 25 MB sign collection is skipped in V1; the lightweight built-in sign keeps startup fast.
@@ -283,14 +298,17 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
  if(forward && !brake)speed=Math.min(125,speed+24*dt);
  else if(brake && !forward)speed=Math.max(-42,speed-20*dt);
  else speed=THREE.MathUtils.damp(speed,0,1.8,dt);
- const steerInput=(right?1:0)-(left?1:0);steer=THREE.MathUtils.damp(steer,steerInput,.12,dt);
+ const steerInput=(right?1:0)-(left?1:0);steer=THREE.MathUtils.damp(steer,steerInput,9,dt);
  const previousCarZ=car.position.z,previousLaneOffset=laneOffset;
- laneOffset=THREE.MathUtils.clamp(laneOffset+steer*(1.5+Math.abs(speed)*.34)*dt,-4.4,4.4);
+ // The car moves where its nose points: less steering angle at higher speed, none when stopped.
+ const steerAngle=steer*THREE.MathUtils.lerp(.3,.16,Math.min(Math.abs(speed)/125,1));
+ laneOffset=THREE.MathUtils.clamp(laneOffset+speed*.34*Math.sin(steerAngle)*dt,-4.4,4.4);
+ const atEdge=Math.abs(laneOffset)>=4.4&&Math.sign(steer*speed)===Math.sign(laneOffset);
  car.position.z-=speed*.34*dt;
  if(car.position.z < -3200)car.position.z=170;
  const baseX=roadX(car.position.z),slope=roadSlope(car.position.z);
  car.position.x=baseX+laneOffset;
- car.rotation.y=Math.atan(slope)+steer*.12;
+ car.rotation.y=Math.atan(slope)-(atEdge?0:steerAngle);
  // Spin the visible player wheels; steer the front pair on the simple fallback car.
  const wheelTurn=speed*dt/0.36;
  for(let i=0;i<playerWheelMeshes.length;i++){
@@ -302,26 +320,18 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
  for(const vehicle of traffic){
   for(const wheel of vehicle.userData.fallbackWheels||[])wheel.rotation.y+=vehicle.userData.cruiseSpeed*dt/0.36;
   for(const wheel of vehicle.userData.modelWheels||[])wheel.rotation.x+=vehicle.userData.cruiseSpeed*dt/0.36;
+  const wasBehind=vehicle.position.z>car.position.z;
   vehicle.position.z-=vehicle.userData.cruiseSpeed*dt;
+  if(wasBehind&&Math.abs(vehicle.userData.lane-laneOffset)<CAR_HALF_W*2)vehicle.position.z=Math.max(vehicle.position.z,car.position.z+CAR_HALF_L*2);
   if(vehicle.position.z<car.position.z-150)vehicle.position.z=car.position.z+520+Math.random()*180;
   vehicle.position.x=roadX(vehicle.position.z)+vehicle.userData.lane;
   vehicle.rotation.y=Math.atan(roadSlope(vehicle.position.z));
  }
- // Collision checks: scenery uses circular/mesh hitboxes; traffic uses simple car-to-car spacing.
- let crashed=false;
+ // Collision checks: rectangular car footprint against scenery and traffic.
  const playerX=car.position.x,playerZ=car.position.z;
- for(const hit of staticHitboxes){
-  if(hit.box){
-   const closestX=THREE.MathUtils.clamp(playerX,hit.box.min.x,hit.box.max.x);
-   const closestZ=THREE.MathUtils.clamp(playerZ,hit.box.min.z,hit.box.max.z);
-   if(Math.hypot(playerX-closestX,playerZ-closestZ)<2.35) {crashed=true;break;}
-  }else if(Math.hypot(playerX-hit.x,playerZ-hit.z)<hit.radius+2.15){crashed=true;break;}
- }
- if(!crashed){
-  for(const vehicle of traffic){
-   if(Math.hypot(playerX-vehicle.position.x,playerZ-vehicle.position.z)<4.2){crashed=true;break;}
-  }
- }
+ let crashed=overlapsStatic(playerX,playerZ);
+ // Traffic only blocks movement toward it, so you can always back away.
+ if(!crashed)crashed=traffic.some(vehicle=>Math.abs(playerX-vehicle.position.x)<CAR_HALF_W*2&&Math.abs(playerZ-vehicle.position.z)<CAR_HALF_L*2&&(vehicle.position.z-playerZ)*speed<0);
  if(crashed){
   car.position.z=previousCarZ;
   laneOffset=previousLaneOffset;
@@ -329,8 +339,13 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
   speed=0;
  }
  const yaw=car.rotation.y;
- if(cameraMode===0){const behind=new THREE.Vector3(Math.sin(yaw)*8,5.1,Math.cos(yaw)*8);camera.position.lerp(car.position.clone().add(new THREE.Vector3(behind.x,behind.y,behind.z)),.08);target.copy(car.position).add(new THREE.Vector3(Math.sin(yaw)*-1,1,-5));camera.lookAt(target);}
- else{camera.position.copy(car.position).add(new THREE.Vector3(0,1.55,0));camera.rotation.set(0,yaw,0);}
+ if(cameraMode===0){
+  // Locked chase camera: fixed distance, aligned with the road rather than the steering.
+  const heading=Math.atan(roadSlope(car.position.z)),sin=Math.sin(heading),cos=Math.cos(heading);
+  camera.position.set(car.position.x+sin*9,4.2,car.position.z+cos*9);
+  target.set(car.position.x-sin*5,1,car.position.z-cos*5);
+  camera.lookAt(target);
+ }else{camera.position.copy(car.position).add(new THREE.Vector3(0,1.55,0));camera.rotation.set(0,yaw,0);}
  speedEl.textContent=String(Math.round(Math.abs(speed))).padStart(3,'0');document.querySelector('#gear').textContent=speed<-.5?'R':speed>.5?'D':'N';renderer.render(scene,camera);
 }
 animate();
