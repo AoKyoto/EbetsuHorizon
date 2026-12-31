@@ -44,6 +44,70 @@ export function distanceToRoad(x, z) {
   return best;
 }
 
+// ---------- Elevation ----------
+// The town is level. The pass climbs and descends; the countryside rolls; mountains rise outside the map.
+export const PASS_HEIGHT = 26, SEA_LEVEL = -3;
+export const VOLCANO = { x: 780, z: -330, radius: 380, height: 210 };
+const arc = [0];
+for (let i = 1; i < TOUGE.length; i++) arc.push(arc[i - 1] + Math.hypot(TOUGE[i][0] - TOUGE[i - 1][0], TOUGE[i][1] - TOUGE[i - 1][1]));
+export const TOUGE_HEIGHT = arc.map(a => PASS_HEIGHT * Math.sin(Math.PI * a / arc[arc.length - 1]) ** 2);
+
+export const smooth = (v, a, b) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+const hash = (x, z) => { const n = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return n - Math.floor(n); };
+export function noise(x, z) {
+  const i = Math.floor(x), j = Math.floor(z), u = smooth(x - i, 0, 1), v = smooth(z - j, 0, 1);
+  return (hash(i, j) * (1 - u) + hash(i + 1, j) * u) * (1 - v) + (hash(i, j + 1) * (1 - u) + hash(i + 1, j + 1) * u) * v;
+}
+const fbm = (x, z) => noise(x, z) * .57 + noise(x * 2.1 + 7, z * 2.1 + 3) * .29 + noise(x * 4.3 + 1, z * 4.3 + 9) * .14;
+
+// Nearest point of the pass: distance to it and its road height.
+export function nearestPass(x, z) {
+  if (z > -190 || z < -600 || x < -260 || x > 265) return { d: Infinity, h: 0 };
+  const found = [];
+  let best = Infinity;
+  for (let i = 0; i < TOUGE.length - 1; i++) {
+    const [ax, az] = TOUGE[i], [bx, bz] = TOUGE[i + 1], dx = bx - ax, dz = bz - az;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+    const d = Math.hypot(x - ax - dx * t, z - az - dz * t);
+    found.push([d, TOUGE_HEIGHT[i] + (TOUGE_HEIGHT[i + 1] - TOUGE_HEIGHT[i]) * t]);
+    best = Math.min(best, d);
+  }
+  // Where two stretches of road are about as close, mix their heights instead of stepping.
+  let sum = 0, weight = 0;
+  for (const [d, h] of found) { const w = Math.exp(-(d - best) / 2); sum += w * h; weight += w; }
+  return { d: best, h: sum / weight };
+}
+
+export function heightAt(x, z) {
+  const town = Math.hypot(Math.max(Math.abs(x) - 252, 0), Math.max(Math.abs(z) - 252, 0));
+  let h = (fbm(x / 130, z / 130) - .42) * 26 * smooth(town, 0, 90);
+  // Mountain ranges to the north, east and south.
+  const beyond = Math.max(x - BOUNDS.maxX, BOUNDS.minZ - z, z - BOUNDS.maxZ, 0);
+  h += smooth(beyond, 0, 320) * (30 + 130 * fbm(x / 210 + 20, z / 210 + 5) ** 1.6);
+  // The land drops to the sea in the west.
+  const coast = smooth(-x, 345, 430);
+  h = h * (1 - coast) - 9 * coast;
+  // A lone volcano on the eastern skyline.
+  const rise = Math.max(0, 1 - Math.hypot(x - VOLCANO.x, z - VOLCANO.z) / VOLCANO.radius);
+  h = Math.max(h, VOLCANO.height * rise ** 1.35);
+  const pass = nearestPass(x, z);
+  if (pass.d < 48) { const t = smooth(pass.d, ROAD_HALF + 4, 48); h = pass.h * (1 - t) + h * t; }
+  return h;
+}
+
+// A rock shed (open-ended tunnel) over the straightest part of the pass.
+export const SHED = (() => {
+  let best = null;
+  for (let i = 30; i < TOUGE.length - 36; i++) {
+    const a = TOUGE[i], b = TOUGE[i + 6], length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    let bend = 0;
+    for (let j = i; j <= i + 6; j++) bend = Math.max(bend, Math.abs((b[0] - a[0]) * (TOUGE[j][1] - a[1]) - (b[1] - a[1]) * (TOUGE[j][0] - a[0])) / length);
+    if (!best || bend < best.bend) best = { bend, i, length, x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2, dx: (b[0] - a[0]) / length, dz: (b[1] - a[1]) / length,
+      y0: TOUGE_HEIGHT[i], y1: TOUGE_HEIGHT[i + 6] };
+  }
+  return { ...best, half: 8.4 };
+})();
+
 // ---------- Scenery: the same data drives both the visuals and the hitboxes ----------
 function seeded(seed) {
   return () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -67,12 +131,13 @@ for (const x of GRID) {
 addSign('Turn_left', -80, -215, 0, -1);
 addSign('Turn_right', 80, -215, 0, -1);
 addSign('Slow_down', -80, -285, 0, -1);
-addSign('Slow_down', 80, -285, 0, -1);
+addSign('Slow_down', 80, -262, 0, -1);
 
 export const BUILDINGS = [], TREES = [], BLOSSOMS = [], POSTS = [];
 export const VENDING = { x: -90.5, z: 40 };
 const random = seeded(1907);
-const clear = (x, z, r) => distanceToRoad(x, z) > ROAD_HALF + 3 + r && Math.hypot(x - VENDING.x, z - VENDING.z) > r + 4;
+const clear = (x, z, r) => distanceToRoad(x, z) > ROAD_HALF + 4 + r && Math.hypot(x - VENDING.x, z - VENDING.z) > r + 4 &&
+  Math.hypot(x - SHED.x, z - SHED.z) > SHED.length / 2 + 12;
 
 // Town blocks
 for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
@@ -106,7 +171,45 @@ for (let i = 2; i < TOUGE.length - 2; i += 3) {
   }
 }
 
+// Guardrails where the ground falls away beside the pass.
+export const RAILS = [];        // runs of points [x, z]
+for (const side of [-1, 1]) {
+  let run = [];
+  const end = () => { if (run.length > 1) RAILS.push(run); run = []; };
+  for (let i = 0; i < TOUGE.length - 1; i++) {
+    const [x, z] = TOUGE[i], [nx, nz] = TOUGE[i + 1], len = Math.hypot(nx - x, nz - z) || 1;
+    const rx = side * -(nz - z) / len, rz = side * (nx - x) / len;
+    const px = x + rx * 8.2, pz = z + rz * 8.2;
+    const drop = TOUGE_HEIGHT[i] - heightAt(x + rx * 30, z + rz * 30);
+    const inShed = Math.hypot(x - SHED.x, z - SHED.z) < SHED.length / 2 + 4;
+    if (pz < -268 && !inShed && (drop > 1.5 || TOUGE_HEIGHT[i] > 14) && distanceToRoad(px, pz) > 7.6) run.push([px, pz]);
+    else end();
+  }
+  end();
+}
+export const ROCKS = [];
+for (let k = 0; k < 2600 && ROCKS.length < 130; k++) {
+  const x = BOUNDS.minX + random() * 640, z = BOUNDS.minZ + random() * 330, size = .5 + random() ** 2 * 1.6;
+  if (clear(x, z, size) && heightAt(x, z) > 1) ROCKS.push({ x, z, r: size * .8, size });
+}
+export const POLES = [];
+for (const x of GRID) for (let z = GRID[0] + 24; z < GRID[3]; z += 32) {
+  if (GRID.some(g => Math.abs(z - g) < 18)) continue;
+  const pole = { x: x + 8.8, z, r: .22, street: x };
+  if (Math.hypot(pole.x - VENDING.x, pole.z - VENDING.z) > 4) POLES.push(pole);
+}
+const line = (ax, az, bx, bz, r, gap) => {
+  const n = Math.ceil(Math.hypot(bx - ax, bz - az) / gap);
+  return Array.from({ length: n + 1 }, (_, i) => ({ x: ax + (bx - ax) * i / n, z: az + (bz - az) * i / n, r }));
+};
+const barriers = RAILS.flatMap(run => run.slice(1).flatMap((p, i) => line(run[i][0], run[i][1], p[0], p[1], .2, 1)));
+for (const side of [-1, 1]) {
+  const ox = -SHED.dz * SHED.half * side, oz = SHED.dx * SHED.half * side, h = SHED.length / 2;
+  barriers.push(...line(SHED.x + ox - SHED.dx * h, SHED.z + oz - SHED.dz * h, SHED.x + ox + SHED.dx * h, SHED.z + oz + SHED.dz * h, .5, 1));
+}
+
 export const CIRCLES = [
+  ...ROCKS, ...POLES, ...barriers,
   ...TREES, ...BLOSSOMS, ...POSTS,
   ...SIGNS.map(s => ({ x: s.x, z: s.z, r: .15 })),
   { ...VENDING, r: .9 }
@@ -118,6 +221,17 @@ export const RECTS = BUILDINGS.map(b => ({ minX: b.x - b.w / 2, maxX: b.x + b.w 
 export const CAR_RADIUS = 1;
 export const carCircles = car => [-1.25, 0, 1.25].map(o => ({ x: car.x - Math.sin(car.heading) * o, z: car.z - Math.cos(car.heading) * o }));
 
+const CELL = 8, grid = new Map();
+for (const o of CIRCLES) {
+  const key = Math.floor(o.x / CELL) + ',' + Math.floor(o.z / CELL);
+  (grid.get(key) || grid.set(key, []).get(key)).push(o);
+}
+function nearby(x, z) {
+  const i = Math.floor(x / CELL), j = Math.floor(z / CELL), out = [];
+  for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) out.push(...(grid.get(a + ',' + b) || []));
+  return out;
+}
+
 // Returns the push needed to get one car circle out of everything it overlaps.
 function pushOut(c, others) {
   let px = 0, pz = 0;
@@ -125,7 +239,7 @@ function pushOut(c, others) {
     const dx = c.x + px - ox, dz = c.z + pz - oz, d = Math.hypot(dx, dz);
     if (d < min && d > 1e-6) { px += dx / d * (min - d); pz += dz / d * (min - d); }
   };
-  for (const o of CIRCLES) if (Math.abs(o.x - c.x) < 3 && Math.abs(o.z - c.z) < 3) away(o.x, o.z, o.r + CAR_RADIUS);
+  for (const o of nearby(c.x, c.z)) away(o.x, o.z, o.r + CAR_RADIUS);
   for (const o of others) away(o.x, o.z, CAR_RADIUS * 2);
   for (const r of RECTS) {
     const x = c.x + px, z = c.z + pz;
