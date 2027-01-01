@@ -6,20 +6,31 @@
   <title>Ebetsu Horizon</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Merriweather:wght@400;700;900&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Merriweather:wght@400;700;900&family=Noto+Serif+JP:wght@400;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <div id="game"></div>
-  <div class="brand"><span>EH</span><div><strong>EBETSU</strong><small>HORIZON</small></div></div>
-  <div class="location"><span class="dot"></span> <span id="locationMain">HOKKAIDO · ROUTE 230</span> <small id="locationSub">JOZANKEI AREA · INTEGRA TYPE R</small></div>
+  <div class="brand"><span>EH</span><div><strong id="brandName">EBETSU HORIZON</strong><small id="brandSub">江別ホライズン</small></div></div>
+  <div class="location"><span class="dot"></span> <span id="locationMain">ODORI, SAPPORO</span> <small id="locationSub">INTEGRA TYPE R</small></div>
   <div class="hud">
     <div class="speed"><strong id="speed">000</strong><span>KM/H</span></div>
     <div class="gear" id="gear">D</div>
   </div>
-  <div class="help" id="helpText">W / ↑ ACCELERATE　 S / ↓ BRAKE　 A D / ← → STEER　 C CAMERA</div>
-  <div class="camera-label" id="cameraLabel">CHASE CAMERA</div>
-  <button class="language-toggle" id="languageToggle" type="button" aria-label="Switch language">日本語</button>
+  <div class="help" id="helpText"></div>
+  <div class="camera-label" id="cameraLabel"></div>
+  <div id="notice" hidden></div>
+  <div id="splash">
+    <div class="splash-sun"></div>
+    <svg class="splash-hills" viewBox="0 0 1200 320" preserveAspectRatio="none" aria-hidden="true">
+      <path fill="#3b3556" d="M0 230 L170 130 L300 200 L520 40 L610 95 L650 80 L890 230 L1020 160 L1200 240 V320 H0Z"/>
+      <path fill="#f4eef2" d="M520 40 L458 85 L492 78 L510 96 L536 72 L562 88 L610 95Z"/>
+      <path fill="#1c1a2e" d="M0 275 Q180 205 360 265 T760 262 T1200 250 V320 H0Z"/>
+    </svg>
+    <div class="splash-petals" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <div class="splash-title"><h1>EBETSU<br>HORIZON</h1><h2>江別ホライズン</h2><p>A drive through Hokkaido</p></div>
+    <div class="splash-load"><div class="splash-bar"><i></i></div><div class="splash-status">Loading</div></div>
+  </div>
   <script type="importmap">
     {
       "imports": {

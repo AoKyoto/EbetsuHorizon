@@ -1,0 +1,115 @@
+// Start-up screen, home screen, options and all on-screen text.
+export const TEXT = {
+  en: {
+    title: 'EBETSU HORIZON', tagline: 'A drive through Hokkaido', play: 'Play', resume: 'Resume', options: 'Options', back: 'Back', menu: 'Menu',
+    language: 'Language', graphics: 'Graphics', view: 'View distance', time: 'Time of day', auto: 'Auto optimize', reset: 'Return to start',
+    low: 'Low', medium: 'Medium', high: 'High', near: 'Near', far: 'Far', day: 'Day', evening: 'Dusk', night: 'Night', on: 'On', off: 'Off', autoView: 'Auto',
+    languageName: 'English', chase: 'CHASE CAMERA', cockpit: 'COCKPIT CAMERA', loading: 'Loading', start: 'Press any key or tap to start',
+    help: 'W / ↑ Accelerate　S / ↓ Brake · Reverse　A D / ← → Steer　C Camera　R Reset　Esc Menu',
+    lowered: 'Graphics lowered to keep the game smooth',
+    areas: { city: 'ODORI, SAPPORO', pass: 'YUKIMINE PASS', coast: 'ISHIKARI COAST ROAD', temple: 'TEMPLE QUARTER', shrine: 'SHRINE QUARTER', road: 'HOKKAIDO',
+      highway: 'DEN’EN EXPRESSWAY', paddy: 'RICE FIELDS', newcity: 'SHINMINATO CITY', tengu: 'TENGU PASS' }
+  },
+  ja: {
+    title: '江別ホライズン', tagline: '北海道をめぐるドライブ', play: 'スタート', resume: 'ゲームに戻る', options: '設定', back: '戻る', menu: 'メニュー',
+    language: '言語', graphics: '画質', view: '描画距離', time: '時間帯', auto: '自動最適化', reset: 'スタート地点に戻る',
+    low: '低', medium: '中', high: '高', near: '近い', far: '遠い', day: '昼', evening: '夕方', night: '夜', on: 'オン', off: 'オフ', autoView: '自動',
+    languageName: '日本語', chase: '追従視点', cockpit: '運転席視点', loading: '読み込み中', start: 'キーを押すかタップして開始',
+    help: 'W / ↑ アクセル　S / ↓ ブレーキ・バック　A D / ← → ハンドル　C 視点切替　R 位置リセット　Esc メニュー',
+    lowered: '快適に遊べるように画質を下げました',
+    areas: { city: '札幌・大通', pass: '雪峰峠', coast: '石狩海岸通り', temple: '寺町エリア', shrine: '神社エリア', road: '北海道',
+      highway: '田園高速道路', paddy: '田んぼ道', newcity: '新港市街', tengu: '天狗峠' }
+  },
+  es: {
+    title: 'EBETSU HORIZON', tagline: 'Un paseo en coche por Hokkaido', play: 'Jugar', resume: 'Continuar', options: 'Opciones', back: 'Volver', menu: 'Menú',
+    language: 'Idioma', graphics: 'Gráficos', view: 'Distancia de visión', time: 'Hora del día', auto: 'Optimización automática', reset: 'Volver al inicio',
+    low: 'Bajos', medium: 'Medios', high: 'Altos', near: 'Corta', far: 'Larga', day: 'Día', evening: 'Atardecer', night: 'Noche', on: 'Sí', off: 'No', autoView: 'Automática',
+    languageName: 'Español', chase: 'CÁMARA DE SEGUIMIENTO', cockpit: 'CÁMARA INTERIOR', loading: 'Cargando', start: 'Pulsa una tecla o toca para empezar',
+    help: 'W / ↑ Acelerar　S / ↓ Frenar · Marcha atrás　A D / ← → Girar　C Cámara　R Reiniciar　Esc Menú',
+    lowered: 'Gráficos reducidos para que el juego vaya fluido',
+    areas: { city: 'ODORI, SAPPORO', pass: 'PUERTO YUKIMINE', coast: 'CARRETERA COSTERA DE ISHIKARI', temple: 'BARRIO DE LOS TEMPLOS', shrine: 'BARRIO DEL SANTUARIO', road: 'HOKKAIDO',
+      highway: 'AUTOPISTA DEN’EN', paddy: 'ARROZALES', newcity: 'CIUDAD SHINMINATO', tengu: 'PUERTO TENGU' }
+  }
+};
+
+export function areaAt(x, z) {
+  if (x > 560 && z < -130) return 'tengu';
+  if (x > 590 && x < 960 && Math.abs(z) <= 130) return 'newcity';
+  if (x > 250 && x <= 620) return z > 100 && z < 300 && Math.abs(z - 190) > 40 ? 'paddy' : 'highway';
+  if (z < -255) return 'pass';
+  if (x < -255) return 'coast';
+  if (x < -80 && z < -80) return 'temple';
+  if (x > 80 && x <= 250 && z > 80 && z <= 250) return 'shrine';
+  return Math.abs(x) <= 250 && Math.abs(z) <= 250 ? 'city' : 'road';
+}
+
+// settings: { key: [value, allowed values] }. onChange(key, value) applies them.
+export function createMenu({ settings, onChange, onPlay, onReset }) {
+  const load = key => { try { return localStorage.getItem('nr-' + key); } catch { return null; } };
+  const save = (key, value) => { try { localStorage.setItem('nr-' + key, value); } catch {} };
+  const state = {};
+  for (const [key, [fallback, allowed]] of Object.entries(settings)) state[key] = allowed.includes(load(key)) ? load(key) : fallback;
+
+  const root = document.createElement('div'); root.id = 'menu'; document.body.appendChild(root);
+  const openButton = document.createElement('button'); openButton.id = 'menuButton'; openButton.type = 'button'; document.body.appendChild(openButton);
+  const splash = document.querySelector('#splash');
+  let page = 'home', open = true, started = false, starting = !!splash, ready = false, progress = 0;
+
+  const button = (label, action, kind = '') => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'menu-button ' + kind; b.innerHTML = label;
+    b.addEventListener('click', action); return b;
+  };
+  function set(key, value) {
+    state[key] = value; save(key, value); onChange(key, value); draw();
+  }
+  function drawSplash() {
+    if (!starting) return;
+    const t = TEXT[state.language];
+    splash.querySelector('p').textContent = t.tagline;
+    splash.querySelector('.splash-bar i').style.width = Math.round(progress * 100) + '%';
+    splash.querySelector('.splash-status').textContent = ready ? t.start : `${t.loading} ${Math.round(progress * 100)}%`;
+    splash.classList.toggle('ready', ready);
+  }
+  function loading(value) { progress = Math.max(progress, value); drawSplash(); }
+  function enable() { ready = true; progress = 1; drawSplash(); }
+  function begin(event) {
+    if (!starting || !ready) return;
+    event?.preventDefault(); event?.stopImmediatePropagation();
+    starting = false; splash.classList.add('gone'); setTimeout(() => splash.remove(), 900); draw();
+  }
+  addEventListener('keydown', begin, true);
+  splash?.addEventListener('click', begin);
+  function draw() {
+    const t = TEXT[state.language];
+    document.documentElement.lang = state.language;
+    document.body.classList.toggle('in-menu', open);
+    openButton.textContent = t.menu; openButton.hidden = open; root.hidden = !open;
+    drawSplash();
+    const focused = document.activeElement?.dataset?.key;
+    root.innerHTML = '';
+    const card = document.createElement('div'); card.className = 'menu-card'; root.appendChild(card);
+    const other = state.language === 'ja' ? 'EBETSU HORIZON' : '江別ホライズン';
+    card.insertAdjacentHTML('beforeend', `<div class="menu-mark" aria-hidden="true"></div><h1>${t.title}</h1><h2>${other}</h2><p>${t.tagline}</p>`);
+    const add = (label, action, kind, key) => { const b = button(label, action, kind); b.dataset.key = key; card.appendChild(b); return b; };
+    if (page === 'home') {
+      add(started ? t.resume : t.play, () => show(false), 'primary', 'play');
+      add(t.options, () => { page = 'options'; draw(); }, '', 'options');
+      if (started) add(t.reset, () => { onReset(); show(false); }, '', 'reset');
+    } else {
+      for (const [key, [, allowed]] of Object.entries(settings)) {
+        const value = state[key], name = key === 'language' ? t.languageName : t[value === 'auto' ? 'autoView' : value];
+        add(`<span>${t[key]}</span><b>${name}</b>`, () => set(key, allowed[(allowed.indexOf(value) + 1) % allowed.length]), 'row', key);
+      }
+      add(t.back, () => { page = 'home'; draw(); }, '', 'back');
+    }
+    root.insertAdjacentHTML('beforeend', '<div class="menu-side" aria-hidden="true">北の大地を走る</div>');
+    if (!starting) (card.querySelector(`[data-key="${focused}"]`) || card.querySelector('button')).focus({ preventScroll: true });
+  }
+  function show(value) {
+    open = value; page = 'home';
+    if (!value) { started = true; document.activeElement?.blur(); onPlay(); }
+    draw();
+  }
+  openButton.addEventListener('click', () => show(true));
+  return { state, set, show, draw, loading, enable, get open() { return open; }, get starting() { return starting; }, get text() { return TEXT[state.language]; } };
+}

@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as W from './world.js';
 import { buildEnvironment } from './environment.js';
-import { createGraphics, QUALITY, TIMES } from './graphics.js';
+import { createGraphics } from './graphics.js';
+import { buildJapan } from './japan.js';
+import { createMenu, areaAt } from './menu.js';
 
 const mount=document.querySelector('#game');
 const scene=new THREE.Scene();
@@ -11,12 +13,18 @@ const renderer=new THREE.WebGLRenderer({antialias:true, powerPreference:'high-pe
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 mount.appendChild(renderer.domElement);
 
+// Let the start-up screen paint before the world is built.
+await new Promise(done=>requestAnimationFrame(()=>setTimeout(done,30)));
 const env=buildEnvironment(scene);
+const japan=buildJapan(scene,env);
 const graphics=createGraphics(renderer,scene,camera,env);
 const mat=(color,extra={})=>new THREE.MeshStandardMaterial({color,roughness:.8,...extra});
 const unitBox=new THREE.BoxGeometry(1,1,1);
 
 // ---------- Models ----------
+let menu;
+THREE.DefaultLoadingManager.onProgress=(url,done,total)=>menu?.loading(done/total*.95);
+THREE.DefaultLoadingManager.onLoad=()=>menu?.enable();
 const gltfLoader=new GLTFLoader();
 // Scale a model to a given length and put its wheels on the ground, centred.
 function fit(model,length){
@@ -102,26 +110,31 @@ gltfLoader.load('./honda_integra_dc2_type-r_1995.glb',(gltf)=>{
  clearcoat(holder);dress(holder);car.clear();car.add(holder);car.add(headlights);
 },undefined,(error)=>console.error('Could not load the Integra GLB:',error));
 
-// Traffic follows fixed loops in the left lane and waits for cars ahead.
+// Traffic follows fixed loops in the left lane, waits for cars ahead and stops for the train.
 const trafficFiles=['./toon_japan__nissan_silvia_s13.glb','./toon_japan__toyota_corolla_ae86.glb','./japanese_police_car_low_poly.glb'];
-const traffic=trafficFiles.map((url,i)=>{
- const state=W.createTraffic(i,11+i*1.5);
- const view=new THREE.Group();view.add(boxCar([0x294d77,0xf0f0e8,0x22252a][i]));scene.add(view);
- const vehicle={state,view,wheels:[],scale:1};
- gltfLoader.load(url,(gltf)=>{
-  const model=gltf.scene;
-  if(url.includes('police')){
-   // This file holds two cars side by side; keep one.
-   model.updateMatrixWorld(true);
-   const extra=[];model.traverse(o=>{if(o.isMesh&&new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()).x>0)extra.push(o)});
-   extra.forEach(o=>o.removeFromParent());
-  }
-  vehicle.wheels=rigWheels(model,/^(tire|disk|rims)$/i,-1);
-  const holder=fit(model,4.3);vehicle.scale=holder.scale.x;
-  dress(holder);view.clear();view.add(holder);
- },undefined,error=>console.warn('Traffic model unavailable:',url,error));
- return vehicle;
-});
+const traffic=[];
+for(const [route,count] of [[0,3],[1,4],[2,2],[3,5],[4,2]])for(let k=0;k<count;k++){
+ const i=traffic.length,state=W.createTraffic(route,11+i%4*1.5,(k+.35)/count);
+ const view=new THREE.Group();view.add(boxCar([0x294d77,0xf0f0e8,0x22252a][i%3]));scene.add(view);
+ traffic.push({state,view,wheels:[],scale:1,model:i%7===6?2:i%2});
+}
+trafficFiles.forEach((url,type)=>gltfLoader.load(url,(gltf)=>{
+ const model=gltf.scene;
+ if(url.includes('police')){
+  // This file holds two cars side by side; keep one.
+  model.updateMatrixWorld(true);
+  const extra=[];model.traverse(o=>{if(o.isMesh&&new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()).x>0)extra.push(o)});
+  extra.forEach(o=>o.removeFromParent());
+ }
+ for(const w of rigWheels(model,/^(tire|disk|rims)$/i,-1)){w.pivot.name='wheel';w.pivot.userData={radius:w.radius,front:w.front};}
+ const template=fit(model,4.3);dress(template);
+ for(const vehicle of traffic.filter(v=>v.model===type)){
+  const copy=template.clone(true);
+  vehicle.wheels=[];copy.traverse(o=>{if(o.name==='wheel')vehicle.wheels.push({pivot:o,spin:o.children[0],...o.userData})});
+  vehicle.scale=copy.scale.x;vehicle.view.clear();vehicle.view.add(copy);
+ }
+},undefined,error=>console.warn('Traffic model unavailable:',url,error)));
+const train={...W.TRAIN};
 
 // Road signs from the sign pack. Plain posts stand in until the large file arrives.
 const signViews=W.SIGNS.map(sign=>{
@@ -150,78 +163,102 @@ gltfLoader.load('./japanese_road_signs_28_road_signs_and_more.glb',(gltf)=>{
 },undefined,error=>console.warn('Sign pack unavailable:',error));
 
 gltfLoader.load('./vending_machine2k_retro-futuristic.glb',(gltf)=>{
- const holder=fit(gltf.scene,2.5);holder.position.set(W.VENDING.x,0,W.VENDING.z);holder.rotation.y=Math.PI/2;dress(holder);scene.add(holder);
+ const spot=W.VENDING[0],holder=fit(gltf.scene,2.5);holder.position.set(spot.x,W.heightAt(spot.x,spot.z),spot.z);holder.rotation.y=spot.yaw;dress(holder);scene.add(holder);
 },undefined,error=>console.warn('Vending machine unavailable:',error));
 
 // ---------- Minimap ----------
 const map=document.createElement('canvas');map.width=map.height=180;
-map.style.cssText='position:fixed;right:18px;top:158px;width:150px;height:150px;border-radius:10px;background:#0b1a22b0;pointer-events:none';
+map.id='map';map.style.cssText='position:fixed;right:18px;top:118px;width:150px;height:150px;border-radius:10px;background:#0b1a22b0;pointer-events:none';
 document.body.appendChild(map);
 const mapCtx=map.getContext('2d');
-const mapX=x=>90+x*.19,mapY=z=>90+(z+130)*.19;
+// The map stays centred on the car.
+const mapX=x=>90+(x-player.x)*.36,mapY=z=>90+(z-player.z)*.36;
 function drawMap(){
  mapCtx.clearRect(0,0,180,180);mapCtx.strokeStyle='#cfd8dc';mapCtx.lineWidth=2;mapCtx.beginPath();
  for(const [ax,az,bx,bz] of W.SEGMENTS){mapCtx.moveTo(mapX(ax),mapY(az));mapCtx.lineTo(mapX(bx),mapY(bz));}
  mapCtx.stroke();
+ mapCtx.strokeStyle='#e8b04a';mapCtx.beginPath();mapCtx.moveTo(mapX(W.RAIL_X),0);mapCtx.lineTo(mapX(W.RAIL_X),180);mapCtx.stroke();
  mapCtx.fillStyle='#7ec8ff';for(const {state} of traffic)mapCtx.fillRect(mapX(state.x)-2,mapY(state.z)-2,4,4);
- mapCtx.save();mapCtx.translate(mapX(player.x),mapY(player.z));mapCtx.rotate(-player.heading);mapCtx.fillStyle='#ff5545';
+ mapCtx.save();mapCtx.translate(90,90);mapCtx.rotate(-player.heading);mapCtx.fillStyle='#ff5545';
  mapCtx.beginPath();mapCtx.moveTo(0,-7);mapCtx.lineTo(5,5);mapCtx.lineTo(-5,5);mapCtx.fill();mapCtx.restore();
 }
 
-// ---------- Controls and HUD ----------
-const saved=(key,fallback,allowed)=>{try{const v=localStorage.getItem(key);return v in allowed?v:fallback}catch{return fallback}};
-const store=(key,value)=>{try{localStorage.setItem(key,value)}catch{}};
-let quality=saved('hd-quality','medium',QUALITY),timeOfDay=saved('hd-time','day',TIMES);
-const bar=document.createElement('div');bar.style.cssText='position:fixed;right:24px;top:116px;display:flex;gap:6px;z-index:5';
-const button=()=>{const b=document.createElement('button');b.type='button';b.className='language-toggle';b.style.cssText='position:static;transform:none';bar.appendChild(b);return b};
-const timeButton=button(),qualityButton=button();document.body.appendChild(bar);
-const next=(list,current)=>{const keys=Object.keys(list);return keys[(keys.indexOf(current)+1)%keys.length]};
-function cycleTime(){timeOfDay=next(TIMES,timeOfDay);store('hd-time',timeOfDay);applyTime();updateLanguage();}
-function cycleQuality(){quality=next(QUALITY,quality);store('hd-quality',quality);graphics.setQuality(quality);updateLanguage();}
-function applyTime(){graphics.setTime(timeOfDay);for(const l of headlights.children)if(l.isSpotLight)l.intensity=graphics.lamps>.9?220:0;}
-timeButton.addEventListener('click',()=>{cycleTime();timeButton.blur()});qualityButton.addEventListener('click',()=>{cycleQuality();qualityButton.blur()});
+// ---------- Menu, controls and HUD ----------
 const player={...W.START,speed:0,wheelAngle:0,isPlayer:true};
 let cameraMode=0;const keys={};
-let language='en';
-const text=(id,value)=>document.querySelector(id).textContent=value;
-function updateLanguage(){
- const ja=language==='ja';
- document.documentElement.lang=language;
- text('#locationMain',ja?'北海道・国道230号':'HOKKAIDO · ROUTE 230');
- text('#locationSub',ja?'定山渓エリア · インテグラ タイプR':'JOZANKEI AREA · INTEGRA TYPE R');
- text('#helpText',ja?'W / ↑ 前進　 S / ↓ ブレーキ・後退　 A D / ← → 操舵　 C カメラ　 R リセット　 T 時間　 G 画質':'W / ↑ DRIVE　 S / ↓ BRAKE · REVERSE　 A D / ← → STEER　 C CAMERA　 R RESET　 T TIME　 G GRAPHICS');
- text('#cameraLabel',ja?(cameraMode?'車内視点':'追従カメラ'):(cameraMode?'COCKPIT CAMERA':'CHASE CAMERA'));
- text('#languageToggle',ja?'English':'日本語');
- timeButton.textContent=(ja?{day:'昼',evening:'夕',night:'夜'}:{day:'DAY',evening:'DUSK',night:'NIGHT'})[timeOfDay];
- qualityButton.textContent=(ja?{low:'画質 低',medium:'画質 中',high:'画質 高'}:{low:'LOW',medium:'MEDIUM',high:'HIGH'})[quality];
-}
-document.querySelector('#languageToggle').addEventListener('click',()=>{language=language==='en'?'ja':'en';updateLanguage();});
-addEventListener('keydown',e=>{
- const key=e.key.toLowerCase();if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(key))e.preventDefault();keys[key]=true;
- if(key==='c'&&!e.repeat){cameraMode=1-cameraMode;updateLanguage();}
- if(key==='t'&&!e.repeat)cycleTime();
- if(key==='g'&&!e.repeat)cycleQuality();
- if(key==='r')Object.assign(player,W.START,{speed:0,wheelAngle:0});
+const text=(id,value)=>{const el=document.querySelector(id);if(el.textContent!==value)el.textContent=value};
+const releaseKeys=()=>{for(const key in keys)keys[key]=false};
+const resetCar=()=>Object.assign(player,W.START,{speed:0,wheelAngle:0});
+function applyTime(){graphics.setTime(menu.state.time);for(const l of headlights.children)if(l.isSpotLight)l.intensity=graphics.lamps>.9?220:0;}
+menu=createMenu({
+ settings:{language:['en',['en','ja','es']],graphics:['medium',['low','medium','high']],view:['auto',['auto','near','far']],auto:['on',['on','off']],time:['day',['day','evening','night']]},
+ onChange(key,value){
+  if(key==='graphics'){graphics.setQuality(value);applyTime();}
+  if(key==='time')applyTime();
+  if(key==='view')graphics.setView(value);
+  updateLanguage();
+ },
+ onPlay(){releaseKeys();frames=0;frameTime=0;},
+ onReset:resetCar
 });
+function updateLanguage(){
+ const t=menu.text;
+ text('#locationSub','INTEGRA TYPE R');
+ text('#brandName',t.title);
+ text('#brandSub',menu.state.language==='ja'?'EBETSU HORIZON':'江別ホライズン');
+ text('#helpText',t.help);
+ text('#cameraLabel',cameraMode?t.cockpit:t.chase);
+}
+addEventListener('keydown',e=>{
+ const key=e.key.toLowerCase();
+ if(key==='escape'&&!e.repeat){releaseKeys();menu.show(!menu.open);return;}
+ if(menu.open)return;
+ if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(key))e.preventDefault();keys[key]=true;
+ if(e.repeat)return;
+ if(key==='c'){cameraMode=1-cameraMode;updateLanguage();}
+ if(key==='t'){const a=['day','evening','night'];menu.set('time',a[(a.indexOf(menu.state.time)+1)%3]);}
+ if(key==='g'){const a=['low','medium','high'];menu.set('graphics',a[(a.indexOf(menu.state.graphics)+1)%3]);}
+ if(key==='r')resetCar();
+});
+// Auto optimize: if the frame rate stays low while driving, step the graphics down.
+let frames=0,frameTime=0,noticeTimer,shortFrames=0,shortTime=0;
+function watchFrameRate(seconds){
+ if(menu.open||document.hidden||seconds>1)return;
+ shortFrames++;shortTime+=seconds;
+ if(shortTime>1){graphics.adapt(shortFrames/shortTime);shortFrames=shortTime=0;}
+ if(menu.state.auto!=='on')return;
+ frames++;frameTime+=seconds;
+ if(frameTime<5)return;
+ const fps=frames/frameTime;frames=0;frameTime=0;
+ if(fps>=38||menu.state.graphics==='low')return;
+ menu.set('graphics',menu.state.graphics==='high'?'medium':'low');
+ const notice=document.querySelector('#notice');notice.textContent=menu.text.lowered;notice.hidden=false;
+ clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>notice.hidden=true,4000);
+}
 addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
-addEventListener('blur',()=>{for(const key in keys)keys[key]=false});
-graphics.setQuality(quality);applyTime();updateLanguage();
+addEventListener('blur',releaseKeys);
+graphics.setQuality(menu.state.graphics);graphics.setView(menu.state.view);applyTime();updateLanguage();menu.draw();
+menu.loading(.3);
+setTimeout(()=>menu.enable(),25000);   // never trap the player on the start-up screen
 
 // ---------- Loop ----------
 const clock=new THREE.Clock();
-function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.04);
- const states=[player,...traffic.map(t=>t.state)];
+function animate(){requestAnimationFrame(animate);const seconds=clock.getDelta(),dt=Math.min(seconds,.04);watchFrameRate(seconds);
+ if(!menu.open)W.stepTrain(train,dt);
+ japan.update(train,clock.elapsedTime,dt);
+ const carriages=W.trainCircles(train),states=[player,...traffic.map(t=>t.state)];
  for(const vehicle of traffic){
   const s=vehicle.state;
-  W.stepTraffic(s,dt,states);
-  vehicle.view.position.set(s.x,0,s.z);vehicle.view.rotation.y=s.heading;
-  turnWheels(vehicle.wheels,vehicle.scale,-1,s.speed,0,dt);
+  if(!menu.open)W.stepTraffic(s,dt,states,train);
+  vehicle.view.visible=Math.hypot(s.x-camera.position.x,s.z-camera.position.z)<300;
+  vehicle.view.position.set(s.x,W.heightAt(s.x,s.z),s.z);vehicle.view.rotation.y=s.heading;
+  if(vehicle.view.visible)turnWheels(vehicle.wheels,vehicle.scale,-1,menu.open?0:s.speed,0,dt);
  }
  const input={
   throttle:keys.w||keys.arrowup,brake:keys.s||keys.arrowdown,
   steer:(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0)
  };
- W.stepCar(player,input,dt,traffic.map(t=>t.state));
+ if(!menu.open)W.stepCar(player,input,dt,[...states.slice(1),...carriages]);
  const sin=Math.sin(player.heading),cos=Math.cos(player.heading);
  // The car sits on the terrain and tilts with it.
  const ground=(x,z)=>W.heightAt(x,z);
@@ -229,8 +266,12 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
  const left=ground(player.x-cos*.8,player.z+sin*.8),right=ground(player.x+cos*.8,player.z-sin*.8);
  const y=(front+back)/2,pitch=Math.atan2(front-back,2.8);
  car.position.set(player.x,y+.05,player.z);car.rotation.set(pitch,player.heading,Math.atan2(right-left,1.6));
- turnWheels(playerWheels,playerScale,1,player.speed,player.wheelAngle,dt);
- if(cameraMode===0){
+ turnWheels(playerWheels,playerScale,1,menu.open?0:player.speed,player.wheelAngle,dt);
+ if(menu.open){
+  // Home screen: a slow circle around the car.
+  const a=player.heading+2.4+clock.elapsedTime*.08;
+  camera.position.set(player.x+Math.sin(a)*9,y+2.6,player.z+Math.cos(a)*9);camera.lookAt(player.x,y+1,player.z);
+ }else if(cameraMode===0){
   // Locked chase camera: always the same distance behind the car.
   const cx=player.x+sin*8.5,cz=player.z+cos*8.5;
   camera.position.set(cx,Math.max(y+3.8+(back-y)*.8,W.heightAt(cx,cz)+1.6),cz);
@@ -238,7 +279,8 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
  }else{camera.position.set(player.x,y+1.4,player.z);camera.rotation.set(pitch,player.heading,0,'YXZ');}
  text('#speed',String(Math.round(Math.abs(player.speed)*3.6)).padStart(3,'0'));
  text('#gear',player.speed<-.3?'R':player.speed>.3?'D':'N');
- drawMap();graphics.render(car.position,clock.elapsedTime);
+ const area=menu.text.areas[areaAt(player.x,player.z)];text('#locationMain',area);
+ drawMap();graphics.moving(Math.abs(player.speed));graphics.render(car.position,clock.elapsedTime);
 }
 animate();
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();graphics.resize()});

@@ -112,14 +112,23 @@ export function createGraphics(renderer, scene, camera, env) {
     env.clouds.rotation.y = elapsed * .0025;
     env.mirror.material.uniforms.time.value = elapsed * .35;
     env.calmNormals.offset.set(elapsed * .012, elapsed * .008);
+    // Show or hide map chunks by distance. In "auto" the radius follows the frame rate, grows with
+    // speed, and is shorter for everything behind the camera.
+    camera.getWorldDirection(forward);
+    const auto = view === 'auto';
+    const range = quality.detail * (auto ? adaptive : view === 'near' ? .6 : 1.6);
+    const ahead = auto ? 1 + Math.min(speed / 35, 1) * .2 : 1;
     for (const c of env.chunks) {
-      const d = Math.hypot(camera.position.x - c.x, camera.position.z - c.z);
-      // Near and far versions of a cell share one centre, so exactly one shows.
-      c.mesh.visible = d >= c.near * quality.detail && d - (c.near ? 0 : c.radius) < c.far * quality.detail;
-      if (!c.near && c.far === 190) c.mesh.visible = d < 190 * quality.detail;
+      const dx = c.x - camera.position.x, dz = c.z - camera.position.z, d = Math.hypot(dx, dz);
+      const behind = auto && d > c.radius + 40 && (dx * forward.x + dz * forward.z) / d < -.25;
+      const reach = range * (behind ? .45 : ahead);
+      // Near and far versions of a tree cell share one centre, so exactly one shows.
+      const lodRange = quality.detail * (view === 'near' ? .8 : view === 'far' ? 1.4 : Math.min(1.15, adaptive));
+      if (c.lod) c.mesh.visible = d < c.far * lodRange;
+      else if (c.near) c.mesh.visible = d >= c.near * lodRange && d - c.radius < c.far * reach;
+      else c.mesh.visible = d - c.radius < c.far * reach;
     }
     if (!composer) return renderer.render(scene, camera);
-    camera.getWorldDirection(forward);
     screen.copy(camera.position).addScaledVector(sunDirection, 500).project(camera);
     grade.uniforms.sunPos.value.set(screen.x * .5 + .5, screen.y * .5 + .5);
     grade.uniforms.rays.value = time.rays * THREE.MathUtils.smoothstep(forward.dot(sunDirection), .25, .8);
@@ -131,5 +140,10 @@ export function createGraphics(renderer, scene, camera, env) {
     renderer.setSize(innerWidth, innerHeight);
     composer?.setSize(innerWidth, innerHeight);
   }
-  return { setTime, setQuality, render, resize, get lamps() { return time.lamps; } };
+  let view = 'auto', adaptive = 1, speed = 0;
+  const setView = name => { view = name; adaptive = 1; };
+  // Called about once a second while driving with the measured frame rate.
+  const adapt = fps => { adaptive = THREE.MathUtils.clamp(adaptive + (fps > 55 ? .08 : fps < 45 ? -.12 : 0), .55, 1.45); };
+  const moving = value => { speed = value; };
+  return { setTime, setQuality, render, resize, setView, adapt, moving, get lamps() { return time.lamps; }, get viewScale() { return adaptive; } };
 }

@@ -1,10 +1,13 @@
 // Map layout, collisions and driving physics. No rendering here, so it can be tested on its own.
 // Units are metres and seconds. North is -Z. Heading 0 faces north; positive heading turns left.
 
-export const ROAD_HALF = 6;          // two 6 m lanes
-export const BOUNDS = { minX: -320, maxX: 320, minZ: -580, maxZ: 320 };
-export const GRID = [-240, -80, 80, 240];
+export const ROAD_HALF = 6, HIGHWAY_HALF = 9;
+export const BOUNDS = { minX: -320, maxX: 980, minZ: -580, maxZ: 420 };
+export const GRID = [-240, -80, 80, 240];                         // Odori town
+export const CITY = { xs: [620, 730, 840], zs: [-110, 0, 110] };  // Shinminato, the second city
 export const START = { x: -83, z: 200, heading: 0 };
+export const RAIL_X = 420, SEA_LEVEL = -3;
+export const smooth = (v, a, b) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 // ---------- Roads ----------
 function catmullRom(points, step = 6) {
@@ -21,38 +24,69 @@ function catmullRom(points, step = 6) {
   return out;
 }
 
-// The mountain pass leaves the north side of town and loops back.
+// Two mountain passes that climb and come back down.
 export const TOUGE = catmullRom([
   [-80, -240], [-80, -300], [-150, -350], [-170, -430], [-90, -475], [-20, -425],
   [25, -500], [115, -520], [175, -450], [115, -375], [80, -310], [80, -240]
 ]);
+export const TENGU = catmullRom([
+  [730, -110], [730, -200], [665, -285], [690, -395], [765, -445], [855, -420], [885, -325], [825, -225], [840, -110]
+]);
+export const HILLS = [{ path: TOUGE, peak: 26 }, { path: TENGU, peak: 30 }];
 
+// Level curved roads. `half` is half the road width.
+export const CURVES = [
+  { path: catmullRom([[-240, -240], [-298, -170], [-308, -45], [-280, 75], [-306, 175], [-240, 240]]) },  // coast road
+  { path: catmullRom([[-80, 240], [-55, 290], [-5, 266], [42, 298], [80, 240]]) },                         // southern S-bends
+  { path: catmullRom([[-80, 80], [-34, 60], [0, 0], [34, -60], [80, -80]]) },                              // through Odori Park
+  { path: catmullRom([[240, -80], [295, -108], [345, -185], [470, -205], [560, -150], [620, -110]]), half: HIGHWAY_HALF },
+  { path: catmullRom([[240, 80], [300, 112], [365, 195], [490, 222], [565, 170], [620, 110]]), half: HIGHWAY_HALF },
+  { path: catmullRom([[840, -110], [915, -75], [935, 20], [900, 95], [840, 110]]) },                       // bay drive
+  { path: catmullRom([[240, 240], [330, 262], [420, 290], [520, 262], [600, 185], [620, 110]]) }           // paddy road
+];
+export const HIGHWAYS = CURVES.filter(c => c.half === HIGHWAY_HALF);
+
+// SEGMENTS: [ax, az, bx, bz, halfWidth]
 export const SEGMENTS = [];
-for (const v of GRID) {
-  SEGMENTS.push([v, GRID[0], v, GRID[3]]);   // north-south street
-  SEGMENTS.push([GRID[0], v, GRID[3], v]);   // east-west street
-}
-for (let i = 0; i < TOUGE.length - 1; i++) SEGMENTS.push([...TOUGE[i], ...TOUGE[i + 1]]);
+const addPath = (path, half = ROAD_HALF) => { for (let i = 0; i < path.length - 1; i++) SEGMENTS.push([...path[i], ...path[i + 1], half]); };
+for (const v of GRID) { addPath([[v, GRID[0]], [v, GRID[3]]]); addPath([[GRID[0], v], [GRID[3], v]]); }
+for (const x of CITY.xs) addPath([[x, CITY.zs[0]], [x, CITY.zs[2]]]);
+for (const z of CITY.zs) addPath([[CITY.xs[0], z], [CITY.xs[2], z]]);
+for (const h of HILLS) addPath(h.path);
+for (const c of CURVES) addPath(c.path, c.half);
 
+// Roads bucketed into cells so that lookups stay quick on a large map.
+const ROAD_CELL = 40, REACH = 60, roadGrid = new Map();
+for (const s of SEGMENTS) {
+  const [ax, az, bx, bz] = s;
+  for (let i = Math.floor((Math.min(ax, bx) - REACH) / ROAD_CELL); i <= Math.floor((Math.max(ax, bx) + REACH) / ROAD_CELL); i++)
+    for (let j = Math.floor((Math.min(az, bz) - REACH) / ROAD_CELL); j <= Math.floor((Math.max(az, bz) + REACH) / ROAD_CELL); j++) {
+      const key = i + ',' + j;
+      (roadGrid.get(key) || roadGrid.set(key, []).get(key)).push(s);
+    }
+}
+// Distance to the nearest road, measured as if every road were ROAD_HALF wide (capped at REACH).
 export function distanceToRoad(x, z) {
-  let best = Infinity;
-  for (const [ax, az, bx, bz] of SEGMENTS) {
+  let best = REACH;
+  for (const [ax, az, bx, bz, half] of roadGrid.get(Math.floor(x / ROAD_CELL) + ',' + Math.floor(z / ROAD_CELL)) || []) {
     const dx = bx - ax, dz = bz - az;
     const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
-    best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t));
+    best = Math.min(best, Math.hypot(x - ax - dx * t, z - az - dz * t) - (half - ROAD_HALF));
   }
   return best;
 }
 
 // ---------- Elevation ----------
-// The town is level. The pass climbs and descends; the countryside rolls; mountains rise outside the map.
-export const PASS_HEIGHT = 26, SEA_LEVEL = -3;
-export const VOLCANO = { x: 780, z: -330, radius: 380, height: 210 };
-const arc = [0];
-for (let i = 1; i < TOUGE.length; i++) arc.push(arc[i - 1] + Math.hypot(TOUGE[i][0] - TOUGE[i - 1][0], TOUGE[i][1] - TOUGE[i - 1][1]));
-export const TOUGE_HEIGHT = arc.map(a => PASS_HEIGHT * Math.sin(Math.PI * a / arc[arc.length - 1]) ** 2);
+export const VOLCANO = { x: 1200, z: -820, radius: 460, height: 280 };
+for (const hill of HILLS) {
+  const arc = [0];
+  for (let i = 1; i < hill.path.length; i++) arc.push(arc[i - 1] + Math.hypot(hill.path[i][0] - hill.path[i - 1][0], hill.path[i][1] - hill.path[i - 1][1]));
+  hill.heights = arc.map(a => hill.peak * Math.sin(Math.PI * a / arc[arc.length - 1]) ** 2);
+  const xs = hill.path.map(p => p[0]), zs = hill.path.map(p => p[1]);
+  hill.box = { minX: Math.min(...xs) - 60, maxX: Math.max(...xs) + 60, minZ: Math.min(...zs) - 60, maxZ: Math.max(...zs) + 60 };
+}
+export const TOUGE_HEIGHT = HILLS[0].heights;
 
-export const smooth = (v, a, b) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 const hash = (x, z) => { const n = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return n - Math.floor(n); };
 export function noise(x, z) {
   const i = Math.floor(x), j = Math.floor(z), u = smooth(x - i, 0, 1), v = smooth(z - j, 0, 1);
@@ -60,42 +94,49 @@ export function noise(x, z) {
 }
 const fbm = (x, z) => noise(x, z) * .57 + noise(x * 2.1 + 7, z * 2.1 + 3) * .29 + noise(x * 4.3 + 1, z * 4.3 + 9) * .14;
 
-// Nearest point of the pass: distance to it and its road height.
+// Level ground: the two cities and the farmland between them. [minX, maxX, minZ, maxZ]
+const FLATS = [[-252, 252, -252, 252], [590, 872, -142, 142], [300, 590, -165, 190]];
+const flatDistance = (x, z) => Math.min(...FLATS.map(([a, b, c, d]) => Math.hypot(Math.max(a - x, x - b, 0), Math.max(c - z, z - d, 0))));
+
+// Nearest point of a mountain pass: distance to it and its road height.
 export function nearestPass(x, z) {
-  if (z > -190 || z < -600 || x < -260 || x > 265) return { d: Infinity, h: 0 };
-  const found = [];
-  let best = Infinity;
-  for (let i = 0; i < TOUGE.length - 1; i++) {
-    const [ax, az] = TOUGE[i], [bx, bz] = TOUGE[i + 1], dx = bx - ax, dz = bz - az;
-    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
-    const d = Math.hypot(x - ax - dx * t, z - az - dz * t);
-    found.push([d, TOUGE_HEIGHT[i] + (TOUGE_HEIGHT[i + 1] - TOUGE_HEIGHT[i]) * t]);
-    best = Math.min(best, d);
+  for (const hill of HILLS) {
+    const b = hill.box;
+    if (x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ) continue;
+    const found = [];
+    let best = Infinity;
+    for (let i = 0; i < hill.path.length - 1; i++) {
+      const [ax, az] = hill.path[i], [bx, bz] = hill.path[i + 1], dx = bx - ax, dz = bz - az;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+      const d = Math.hypot(x - ax - dx * t, z - az - dz * t);
+      found.push([d, hill.heights[i] + (hill.heights[i + 1] - hill.heights[i]) * t]);
+      best = Math.min(best, d);
+    }
+    // Where two stretches of road are about as close, mix their heights instead of stepping.
+    let sum = 0, weight = 0;
+    for (const [d, h] of found) { const w = Math.exp(-(d - best) / 2); sum += w * h; weight += w; }
+    return { d: best, h: sum / weight };
   }
-  // Where two stretches of road are about as close, mix their heights instead of stepping.
-  let sum = 0, weight = 0;
-  for (const [d, h] of found) { const w = Math.exp(-(d - best) / 2); sum += w * h; weight += w; }
-  return { d: best, h: sum / weight };
+  return { d: Infinity, h: 0 };
 }
 
 export function heightAt(x, z) {
-  const town = Math.hypot(Math.max(Math.abs(x) - 252, 0), Math.max(Math.abs(z) - 252, 0));
-  let h = (fbm(x / 130, z / 130) - .42) * 26 * smooth(town, 0, 90);
-  // Mountain ranges to the north, east and south.
+  const open = flatDistance(x, z);
+  let h = (fbm(x / 130, z / 130) - .42) * 26 * smooth(open, 0, 90);
   const beyond = Math.max(x - BOUNDS.maxX, BOUNDS.minZ - z, z - BOUNDS.maxZ, 0);
   h += smooth(beyond, 0, 320) * (30 + 130 * fbm(x / 210 + 20, z / 210 + 5) ** 1.6);
-  // The land drops to the sea in the west.
   const coast = smooth(-x, 345, 430);
   h = h * (1 - coast) - 9 * coast;
-  // A lone volcano on the eastern skyline.
-  const rise = Math.max(0, 1 - Math.hypot(x - VOLCANO.x, z - VOLCANO.z) / VOLCANO.radius);
-  h = Math.max(h, VOLCANO.height * rise ** 1.35);
+  h = Math.max(h, VOLCANO.height * Math.max(0, 1 - Math.hypot(x - VOLCANO.x, z - VOLCANO.z) / VOLCANO.radius) ** 1.35);
+  // A level corridor for the railway and for every road outside the passes.
+  h *= smooth(Math.abs(x - RAIL_X), 9, 34);
+  if (open > 0) h *= smooth(distanceToRoad(x, z), ROAD_HALF + 4, 36);
   const pass = nearestPass(x, z);
   if (pass.d < 48) { const t = smooth(pass.d, ROAD_HALF + 4, 48); h = pass.h * (1 - t) + h * t; }
   return h;
 }
 
-// A rock shed (open-ended tunnel) over the straightest part of the pass.
+// A rock shed (open-ended tunnel) over the straightest part of the first pass.
 export const SHED = (() => {
   let best = null;
   for (let i = 30; i < TOUGE.length - 36; i++) {
@@ -108,96 +149,198 @@ export const SHED = (() => {
   return { ...best, half: 8.4 };
 })();
 
-// ---------- Scenery: the same data drives both the visuals and the hitboxes ----------
-function seeded(seed) {
-  return () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+// ---------- Places. The same data drives the visuals and the hitboxes. ----------
+function seeded(seed) { return () => (seed = (seed * 16807) % 2147483647) / 2147483647; }
+const random = seeded(1907);
+const rect = (x, z, w, d, extra = {}) => ({ x, z, w, d, ...extra });
+const roadUnder = (r, margin) => {
+  for (let x = -r.w / 2; ; x += 3) {
+    for (let z = -r.d / 2; ; z += 3) {
+      if (distanceToRoad(r.x + Math.min(x, r.w / 2), r.z + Math.min(z, r.d / 2)) < ROAD_HALF + margin) return true;
+      if (z >= r.d / 2) break;
+    }
+    if (x >= r.w / 2) return false;
+  }
+};
+const overlap = (a, b, gap = 2) => Math.abs(a.x - b.x) < (a.w + b.w) / 2 + gap && Math.abs(a.z - b.z) < (a.d + b.d) / 2 + gap;
+
+export const TEMPLES = [{ x: -165, z: -160 }, { x: 675, z: 45 }];
+export const SHRINES = [{ x: 160, z: 160 }, { x: 785, z: -55 }];
+export const TOWER = { x: -46, z: -46 }, CLOCK = { x: 46, z: 46 };
+export const GOVERNMENT = { x: 675, z: -55 };
+export const CHURCHES = [{ x: -160, z: 40 }, { x: 785, z: 55 }];
+export const STATION = { x: RAIL_X - 13, z: 20 };
+export const LANDMARKS = [
+  ...TEMPLES.flatMap(t => [rect(t.x, t.z, 24, 16), rect(t.x - 23, t.z + 8, 10, 10)]),
+  ...SHRINES.map(s => rect(s.x, s.z - 8, 12, 9)),
+  rect(TOWER.x, TOWER.z, 14, 14), rect(CLOCK.x, CLOCK.z, 14, 10),
+  rect(GOVERNMENT.x, GOVERNMENT.z - 6, 46, 20),
+  ...CHURCHES.map(c => rect(c.x, c.z, 12, 24)),
+  rect(STATION.x, STATION.z, 8, 22)
+];
+const precinct = (x, z, r) => [...TEMPLES, ...SHRINES, ...CHURCHES, GOVERNMENT].some(p => Math.abs(x - p.x) < 30 + r && z > p.z - 24 - r && z < p.z + 40 + r);
+
+// Shops face the street. face: +1 looks toward +X, -1 toward -X.
+export const SHOPS = [];
+const addShop = (x, z, face) => {
+  const s = rect(x, z, 10, 13, { face, kind: SHOPS.length });
+  if (!roadUnder(s, 2) && ![...LANDMARKS, ...SHOPS].some(o => overlap(s, o, .5))) SHOPS.push(s);
+};
+for (const z of [185, 165, 145, 125, 105]) { addShop(-97, z, 1); addShop(-63, z, -1); }
+for (const z of [185, 165, 145]) { addShop(63, z, 1); addShop(97, z, -1); }
+for (const z of [-55, -38, -21, 21, 38, 55]) { addShop(-223, z, -1); addShop(223, z, 1); addShop(-97, z - 150, 1); addShop(97, z + 2, -1); }
+for (const z of [22, 39, 56, 73, 90]) { addShop(747, z, -1); addShop(823, z, 1); }
+for (const z of [-92, -75, -58, -41]) addShop(747, z, -1);
+for (const z of [-79, -62, -45, -28]) addShop(637, z, -1);
+
+export const SUBWAYS = [rect(-92, 60, 5, 7), rect(92, -100, 5, 7), rect(-228, 100, 5, 7), rect(718, -18, 5, 7), rect(742, 18, 5, 7), rect(608, 60, 5, 7)]
+  .filter(s => !roadUnder(s, 1.5) && ![...LANDMARKS, ...SHOPS].some(o => overlap(s, o, .5)));
+
+const SOLIDS = [...LANDMARKS, ...SHOPS, ...SUBWAYS];
+const STYLES = ['machiya', 'kaoku', 'dojo', 'gassho'];
+export const BUILDINGS = [];
+const addHouse = (x, z) => {
+  const style = STYLES[Math.floor(random() * 4)];
+  const w = style === 'dojo' ? 24 : 14 + random() * 8, d = style === 'dojo' ? 17 : 12 + random() * 8;
+  const b = rect(x, z, w, d, { style, color: Math.floor(random() * 5) });
+  if (!roadUnder(b, 4) && !precinct(x, z, Math.max(w, d) / 2) && Math.abs(x - RAIL_X) > w / 2 + 10 && ![...SOLIDS, ...BUILDINGS].some(o => overlap(b, o, 3))) BUILDINGS.push(b);
+};
+// Town blocks (the middle one is Odori Park)
+for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
+  if (i === 1 && j === 1) continue;
+  const cx = (GRID[i] + GRID[i + 1]) / 2, cz = (GRID[j] + GRID[j + 1]) / 2;
+  for (const ox of [-48, -18, 18, 48]) for (const oz of [-48, -16, 18, 48]) if (random() < .5) addHouse(cx + ox, cz + oz);
+}
+// Second city, then farmhouses among the rice fields
+for (let x = 640; x <= 830; x += 27) for (let z = -92; z <= 95; z += 24) if (random() < .75) addHouse(x, z);
+for (const [x, z] of [[345, -110], [380, 80], [470, -165], [530, -40], [555, 60], [300, 60], [480, 175], [575, -95], [360, 320], [505, 330], [870, 150], [660, 175], [-40, 345], [120, 340]]) addHouse(x, z);
+
+// ---------- Rice fields ----------
+export const PADDIES = [];
+for (const [x0, x1, z0, z1] of [[305, 408, -80, 70], [434, 590, -150, 160], [300, 410, 300, 400], [640, 850, 150, 250]]) {
+  for (let x = x0 + 11; x + 10 <= x1; x += 22) for (let z = z0 + 9; z + 8 <= z1; z += 18) {
+    const p = rect(x, z, 20, 16);
+    if (!roadUnder(p, 5) && ![...SOLIDS, ...BUILDINGS].some(o => overlap(p, o, 2)) && Math.abs(heightAt(x, z)) < 1.5) PADDIES.push(p);
+  }
+}
+
+// ---------- Vending machines, flags, torii, lanterns, trees ----------
+const inRect = (x, z, r, list) => list.some(o => Math.abs(x - o.x) < o.w / 2 + r && Math.abs(z - o.z) < o.d / 2 + r);
+export const VENDING = [];     // { x, z, yaw }
+const addVending = (x, z, yaw) => {
+  if (distanceToRoad(x, z) > ROAD_HALF + 1.6 && !inRect(x, z, .9, [...SOLIDS, ...BUILDINGS]) && !VENDING.some(v => Math.hypot(v.x - x, v.z - z) < 1.6)) VENDING.push({ x, z, yaw, r: .75 });
+};
+for (const s of SHOPS.filter((_, i) => i % 2 === 0)) for (const k of [0, 1.4]) addVending(s.x + s.face * 4, s.z + 7.4 + k, s.face * Math.PI / 2);
+for (const [x, z] of [[-90, 40], [88, 20], [-231, -200], [249, 200], [-120, -249], [120, 249], [612, -60], [848, 60], [300, -96], [575, 160], [-90, -262], [722, -190], [432, 40], [432, 44]]) addVending(x, z, Math.PI / 2);
+
+export const FLAGS = [
+  [GOVERNMENT.x - 14, GOVERNMENT.z + 12], [GOVERNMENT.x + 14, GOVERNMENT.z + 12], [STATION.x - 7, STATION.z + 13], [-58, 56], [58, -56],
+  [-92, 95], [92, 95], [630, -122], [830, 122], [-72, 210], [-94, 210]
+].filter(([x, z]) => distanceToRoad(x, z) > ROAD_HALF + 1).map(([x, z]) => ({ x, z, r: .15 }));
+
+function torii(x, z, path) {
+  let i = 1;
+  for (let k = 1; k < path.length - 1; k++) if (Math.hypot(path[k][0] - x, path[k][1] - z) < Math.hypot(path[i][0] - x, path[i][1] - z)) i = k;
+  const dx = path[i + 1][0] - path[i - 1][0], dz = path[i + 1][1] - path[i - 1][1], l = Math.hypot(dx, dz);
+  return { x: path[i][0], z: path[i][1], dx: dx / l, dz: dz / l, half: 8 };
+}
+export const TORII = [torii(-55, 290, CURVES[1].path), torii(722, -190, TENGU), ...SHRINES.map(s => ({ x: s.x, z: s.z + 33, dx: 0, dz: 1, half: 3.2 }))];
+export const LANTERNS = [];
+for (let k = 0; k < 4; k++) for (const side of [-4.5, 4.5]) {
+  for (const t of TEMPLES) LANTERNS.push({ x: t.x + side, z: t.z + 15 + k * 7, r: .5 });
+  for (const s of SHRINES) LANTERNS.push({ x: s.x + side, z: s.z + 5 + k * 7, r: .5 });
+}
+// Hokkaido's arrow poles, which mark the road edge in deep snow.
+export const ARROWS = [];
+for (const path of [TOUGE, TENGU, CURVES[0].path]) for (let i = 4; i < path.length - 4; i += 6) {
+  const [x, z] = path[i], [nx, nz] = path[i + 1], l = Math.hypot(nx - x, nz - z) || 1;
+  const a = { x: x + (nz - z) / l * 7.7, z: z - (nx - x) / l * 7.7, r: .15, tx: x, tz: z };
+  if (distanceToRoad(a.x, a.z) > ROAD_HALF + 1 && Math.hypot(x - SHED.x, z - SHED.z) > SHED.length / 2 + 6) ARROWS.push(a);
 }
 
 export const SIGNS = [];   // { type, x, z, yaw }  yaw points the face at oncoming drivers
-function addSign(type, x, z, dirX, dirZ) {
+function addSign(type, x, z, dirX, dirZ, half = ROAD_HALF) {
   // Japan drives on the left, so signs stand on the left verge of the direction of travel.
-  const off = ROAD_HALF + 1.2;
-  SIGNS.push({ type, x: x + dirZ * off, z: z - dirX * off, yaw: Math.atan2(-dirX, -dirZ) });
+  const off = half + 1.2;
+  const sign = { type, x: x + dirZ * off, z: z - dirX * off, yaw: Math.atan2(-dirX, -dirZ) };
+  if (distanceToRoad(sign.x, sign.z) > ROAD_HALF + .6 && !inRect(sign.x, sign.z, .3, [...SOLIDS, ...BUILDINGS])) SIGNS.push(sign);
 }
-for (const x of GRID) for (const z of GRID) {
-  // East-west traffic stops; north-south streets have priority.
-  if (x > GRID[0]) addSign('Stop', x - 11, z, 1, 0);
-  if (x < GRID[3]) addSign('Stop', x + 11, z, -1, 0);
+for (const [xs, zs] of [[GRID, GRID], [CITY.xs, CITY.zs]]) for (const x of xs) for (const z of zs) {
+  if (x > xs[0]) addSign('Stop', x - 11, z, 1, 0);
+  if (x < xs[xs.length - 1]) addSign('Stop', x + 11, z, -1, 0);
 }
-for (const x of GRID) {
-  addSign('Speed_limit_50', x, 160, 0, -1);
-  addSign('Speed_limit_40', x, -160, 0, 1);
-}
+for (const x of GRID) { addSign('Speed_limit_50', x, 160, 0, -1); addSign('Speed_limit_40', x, -160, 0, 1); }
 addSign('Turn_left', -80, -215, 0, -1);
 addSign('Turn_right', 80, -215, 0, -1);
 addSign('Slow_down', -80, -285, 0, -1);
 addSign('Slow_down', 80, -262, 0, -1);
-
-export const BUILDINGS = [], TREES = [], BLOSSOMS = [], POSTS = [];
-export const VENDING = { x: -90.5, z: 40 };
-const random = seeded(1907);
-const clear = (x, z, r) => distanceToRoad(x, z) > ROAD_HALF + 4 + r && Math.hypot(x - VENDING.x, z - VENDING.z) > r + 4 &&
-  Math.hypot(x - SHED.x, z - SHED.z) > SHED.length / 2 + 12;
-
-// Town blocks
-for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
-  const cx = (GRID[i] + GRID[i + 1]) / 2, cz = (GRID[j] + GRID[j + 1]) / 2;
-  if (i === 1 && j === 1) {                 // the middle block is a cherry blossom park
-    for (let k = 0; k < 40; k++) {
-      const x = cx + (random() - .5) * 130, z = cz + (random() - .5) * 130;
-      if (clear(x, z, 2.5)) BLOSSOMS.push({ x, z, r: .4 });
-    }
-    continue;
-  }
-  for (const ox of [-42, 42]) for (const oz of [-42, 42]) {
-    const w = 18 + random() * 18, d = 18 + random() * 18, h = 6 + random() * 12;
-    if (random() < .8) BUILDINGS.push({ x: cx + ox, z: cz + oz, w, d, h, color: Math.floor(random() * 5) });
-    else for (let k = 0; k < 7; k++) TREES.push({ x: cx + ox + (random() - .5) * 30, z: cz + oz + (random() - .5) * 30, r: .45 });
-  }
+for (const c of HIGHWAYS) for (const i of [8, Math.floor(c.path.length / 2)]) {
+  const [x, z] = c.path[i], [nx, nz] = c.path[i + 1], l = Math.hypot(nx - x, nz - z);
+  addSign('Speed_limit_50', x, z, (nx - x) / l, (nz - z) / l, HIGHWAY_HALF);
 }
-// Forest around the town and along the pass
-for (let k = 0; k < 900; k++) {
+
+const clear = (x, z, r) => distanceToRoad(x, z) > ROAD_HALF + 4 + r && Math.abs(x - RAIL_X) > r + 8 &&
+  Math.hypot(x - SHED.x, z - SHED.z) > SHED.length / 2 + 12 && !inRect(x, z, r + 2, [...SOLIDS, ...BUILDINGS]) && !precinct(x, z, r) && !inRect(x, z, r + 1, PADDIES) &&
+  !VENDING.some(v => Math.hypot(v.x - x, v.z - z) < r + 2);
+
+export const TREES = [], BLOSSOMS = [];
+for (let k = 0; k < 90; k++) {                              // Odori Park
+  const x = (random() - .5) * 140, z = (random() - .5) * 140;
+  if (clear(x, z, 2.5)) BLOSSOMS.push({ x, z, r: .4 });
+}
+for (let k = 0; k < 300; k++) {                             // blossom trees beside the paddy road and in the second city
+  const p = CURVES[6].path, i = Math.floor(random() * (p.length - 1)), side = random() < .5 ? -1 : 1;
+  const x = p[i][0] + side * (9 + random() * 8), z = p[i][1] + side * (9 + random() * 8);
+  if (k < 60 && clear(x, z, 2)) BLOSSOMS.push({ x, z, r: .4 });
+  const cx = 595 + random() * 300, cz = -130 + random() * 270;
+  if (k < 160 && clear(cx, cz, 2.5)) BLOSSOMS.push({ x: cx, z: cz, r: .4 });
+}
+for (let k = 0; k < 3200 && TREES.length < 1100; k++) {
   const x = BOUNDS.minX + random() * (BOUNDS.maxX - BOUNDS.minX), z = BOUNDS.minZ + random() * (BOUNDS.maxZ - BOUNDS.minZ);
-  const inTown = x > -252 && x < 252 && z > -252 && z < 252;
-  if (!inTown && clear(x, z, 3)) TREES.push({ x, z, r: .45 });
+  const city = (x > -252 && x < 252 && z > -252 && z < 252) || (x > 595 && x < 872 && z > -140 && z < 140);
+  if (!city && clear(x, z, 3)) TREES.push({ x, z, r: .45 });
 }
-// Guide posts on both edges of the pass
-for (let i = 2; i < TOUGE.length - 2; i += 3) {
-  const [x, z] = TOUGE[i], [nx, nz] = TOUGE[i + 1];
+export const POSTS = [];
+for (const path of [TOUGE, TENGU]) for (let i = 2; i < path.length - 2; i += 3) {
+  const [x, z] = path[i], [nx, nz] = path[i + 1];
   const len = Math.hypot(nx - x, nz - z) || 1;
   for (const side of [-1, 1]) {
     const px = x + side * (nz - z) / len * 7.4, pz = z - side * (nx - x) / len * 7.4;
     if (distanceToRoad(px, pz) > ROAD_HALF + .8 && pz < -260) POSTS.push({ x: px, z: pz, r: .15 });
   }
 }
-
-// Guardrails where the ground falls away beside the pass.
-export const RAILS = [];        // runs of points [x, z]
-for (const side of [-1, 1]) {
+// Guardrails where the ground falls away beside a pass.
+export const RAILS = [];
+for (const { path, heights } of HILLS) for (const side of [-1, 1]) {
   let run = [];
   const end = () => { if (run.length > 1) RAILS.push(run); run = []; };
-  for (let i = 0; i < TOUGE.length - 1; i++) {
-    const [x, z] = TOUGE[i], [nx, nz] = TOUGE[i + 1], len = Math.hypot(nx - x, nz - z) || 1;
+  for (let i = 0; i < path.length - 1; i++) {
+    const [x, z] = path[i], [nx, nz] = path[i + 1], len = Math.hypot(nx - x, nz - z) || 1;
     const rx = side * -(nz - z) / len, rz = side * (nx - x) / len;
     const px = x + rx * 8.2, pz = z + rz * 8.2;
-    const drop = TOUGE_HEIGHT[i] - heightAt(x + rx * 30, z + rz * 30);
+    const drop = heights[i] - heightAt(x + rx * 30, z + rz * 30);
     const inShed = Math.hypot(x - SHED.x, z - SHED.z) < SHED.length / 2 + 4;
-    if (pz < -268 && !inShed && (drop > 1.5 || TOUGE_HEIGHT[i] > 14) && distanceToRoad(px, pz) > 7.6) run.push([px, pz]);
+    if (pz < -250 && !inShed && (drop > 1.5 || heights[i] > 14) && distanceToRoad(px, pz) > 7.6) run.push([px, pz]);
     else end();
   }
   end();
 }
 export const ROCKS = [];
 for (let k = 0; k < 2600 && ROCKS.length < 130; k++) {
-  const x = BOUNDS.minX + random() * 640, z = BOUNDS.minZ + random() * 330, size = .5 + random() ** 2 * 1.6;
+  const x = BOUNDS.minX + random() * (BOUNDS.maxX - BOUNDS.minX), z = BOUNDS.minZ + random() * 330, size = .5 + random() ** 2 * 1.6;
   if (clear(x, z, size) && heightAt(x, z) > 1) ROCKS.push({ x, z, r: size * .8, size });
 }
 export const POLES = [];
-for (const x of GRID) for (let z = GRID[0] + 24; z < GRID[3]; z += 32) {
-  if (GRID.some(g => Math.abs(z - g) < 18)) continue;
-  const pole = { x: x + 8.8, z, r: .22, street: x };
-  if (Math.hypot(pole.x - VENDING.x, pole.z - VENDING.z) > 4) POLES.push(pole);
-}
+const streetPoles = (x, z0, z1, crossings) => {
+  for (let z = z0 + 24; z < z1; z += 32) {
+    if (crossings.some(g => Math.abs(z - g) < 18)) continue;
+    const pole = { x: x + 8.8, z, r: .22, street: x };
+    if (distanceToRoad(pole.x, pole.z) > ROAD_HALF + 1.5 && !inRect(pole.x, pole.z, .4, [...SOLIDS, ...BUILDINGS]) && !VENDING.some(v => Math.hypot(v.x - pole.x, v.z - pole.z) < 1.5)) POLES.push(pole);
+  }
+};
+for (const x of GRID) streetPoles(x, GRID[0], GRID[3], GRID);
+for (const x of CITY.xs) streetPoles(x, CITY.zs[0], CITY.zs[2], CITY.zs);
+
 const line = (ax, az, bx, bz, r, gap) => {
   const n = Math.ceil(Math.hypot(bx - ax, bz - az) / gap);
   return Array.from({ length: n + 1 }, (_, i) => ({ x: ax + (bx - ax) * i / n, z: az + (bz - az) * i / n, r }));
@@ -209,12 +352,11 @@ for (const side of [-1, 1]) {
 }
 
 export const CIRCLES = [
-  ...ROCKS, ...POLES, ...barriers,
-  ...TREES, ...BLOSSOMS, ...POSTS,
-  ...SIGNS.map(s => ({ x: s.x, z: s.z, r: .15 })),
-  { ...VENDING, r: .9 }
+  ...ROCKS, ...POLES, ...barriers, ...LANTERNS, ...ARROWS, ...FLAGS, ...VENDING, ...TREES, ...BLOSSOMS, ...POSTS,
+  ...TORII.flatMap(t => [-1, 1].map(s => ({ x: t.x - t.dz * t.half * s, z: t.z + t.dx * t.half * s, r: .5 }))),
+  ...SIGNS.map(s => ({ x: s.x, z: s.z, r: .15 }))
 ];
-export const RECTS = BUILDINGS.map(b => ({ minX: b.x - b.w / 2, maxX: b.x + b.w / 2, minZ: b.z - b.d / 2, maxZ: b.z + b.d / 2 }));
+export const RECTS = [...BUILDINGS, ...SOLIDS].map(b => ({ minX: b.x - b.w / 2, maxX: b.x + b.w / 2, minZ: b.z - b.d / 2, maxZ: b.z + b.d / 2 }));
 
 // ---------- Collisions ----------
 // A car is three overlapping circles along its length, so the hitbox rotates with it.
@@ -243,6 +385,7 @@ function pushOut(c, others) {
   for (const o of others) away(o.x, o.z, CAR_RADIUS * 2);
   for (const r of RECTS) {
     const x = c.x + px, z = c.z + pz;
+    if (x < r.minX - 2 || x > r.maxX + 2 || z < r.minZ - 2 || z > r.maxZ + 2) continue;
     const nx = Math.max(r.minX, Math.min(r.maxX, x)), nz = Math.max(r.minZ, Math.min(r.maxZ, z));
     if (nx === x && nz === z) {          // centre is inside: leave by the nearest wall
       const exits = [[r.minX - CAR_RADIUS - x, 0], [r.maxX + CAR_RADIUS - x, 0], [0, r.minZ - CAR_RADIUS - z], [0, r.maxZ + CAR_RADIUS - z]];
@@ -274,7 +417,7 @@ export function stepCar(car, input, dt, others = []) {
 
   // Move in small steps so fast cars cannot jump through posts.
   const steps = Math.max(1, Math.ceil(Math.abs(v) * dt / .4));
-  const obstacles = others.flatMap(carCircles);
+  const obstacles = others.flatMap(o => o.isTrain ? [o] : carCircles(o));
   for (let s = 0; s < steps; s++) {
     car.x -= Math.sin(car.heading) * car.speed * dt / steps;
     car.z -= Math.cos(car.heading) * car.speed * dt / steps;
@@ -296,45 +439,68 @@ export function stepCar(car, input, dt, others = []) {
   }
 }
 
+// ---------- Train ----------
+// A little two-car train runs north to south and comes round again.
+export const TRAIN = { z: -750, speed: 16, length: 30 };
+export function stepTrain(train, dt) { train.z += train.speed * dt; if (train.z > 750) train.z = -750; }
+export const trainCircles = train => Array.from({ length: 16 }, (_, i) => ({ x: RAIL_X, z: train.z - TRAIN.length / 2 + i * 2, isTrain: true, heading: 0 }));
+
 // ---------- Traffic ----------
-// A loop around a rectangle of streets, offset into the left lane.
+// A closed route, offset into the left lane. Points are [x, z, isSharpCorner].
 function loop(corners) {
   const n = corners.length;
-  const left = (a, b) => { const d = Math.hypot(b[0] - a[0], b[1] - a[1]); return [(b[1] - a[1]) / d * 3, -(b[0] - a[0]) / d * 3]; };
+  const left = (a, b) => { const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[1] - a[1]) / d * 3, -(b[0] - a[0]) / d * 3]; };
   return corners.map((c, i) => {
-    const a = left(corners[(i + n - 1) % n], c), b = left(c, corners[(i + 1) % n]);
-    return [c[0] + a[0] + b[0], c[1] + a[1] + b[1]];
+    const before = corners[(i + n - 1) % n], after = corners[(i + 1) % n];
+    const sharp = Math.abs(Math.atan2((c[0] - before[0]) * (after[1] - c[1]) - (c[1] - before[1]) * (after[0] - c[0]), (c[0] - before[0]) * (after[0] - c[0]) + (c[1] - before[1]) * (after[1] - c[1]))) > .7;
+    const a = left(before, c), b = left(c, after);
+    const sum = [a[0] + b[0], a[1] + b[1]];
+    const k = sharp ? 1 : 3 / (Math.hypot(...sum) || 1);
+    return [c[0] + sum[0] * k, c[1] + sum[1] * k, sharp];
   });
 }
+const thin = path => path.filter((_, i) => i % 3 === 0 && i < path.length - 2);
 export const ROUTES = [
   loop([[-80, 80], [-80, -80], [80, -80], [80, 80]]),
   loop([[240, 240], [240, -240], [-240, -240], [-240, 240]]),
-  loop([[-240, 80], [-240, -80], [240, -80], [240, 80]])
+  loop([...thin(CURVES[0].path), [-240, 240]]),                                  // coast road
+  loop([...thin(CURVES[3].path), [620, -110], ...thin(CURVES[5].path.slice()).map(p => p), [840, 110], ...thin([...CURVES[4].path].reverse()), [240, 80]]),
+  loop([[620, 0], [620, -110], [840, -110], [840, 0]])
 ];
 
-export function createTraffic(route, speed) {
-  const [a, b] = ROUTES[route];
-  const car = { route, next: 1, x: (a[0] + b[0]) / 2, z: (a[1] + b[1]) / 2, speed: 0, cruise: speed, heading: 0, waited: 0 };
-  car.heading = Math.atan2(car.x - b[0], car.z - b[1]);
+export function createTraffic(route, speed, along = 0) {
+  const path = ROUTES[route], n = path.length;
+  const lengths = path.map((p, i) => Math.hypot(path[(i + 1) % n][0] - p[0], path[(i + 1) % n][1] - p[1]));
+  let left = lengths.reduce((a, b) => a + b) * (along % 1), i = 0;
+  while (left > lengths[i]) left -= lengths[i++];
+  const a = path[i], b = path[(i + 1) % n], t = left / lengths[i];
+  const car = { route, next: (i + 1) % n, x: a[0] + (b[0] - a[0]) * t, z: a[1] + (b[1] - a[1]) * t, speed: 0, cruise: speed, heading: 0, waited: 0 };
+  car.heading = Math.atan2(a[0] - b[0], a[1] - b[1]);
   return car;
 }
 
-export function stepTraffic(car, dt, others) {
+export function stepTraffic(car, dt, others, train) {
   const path = ROUTES[car.route];
   let [tx, tz] = path[car.next];
   let dist = Math.hypot(tx - car.x, tz - car.z);
-  // Wait for anything directly ahead. After a long wait, creep on to break gridlock between traffic.
+  // Wait for anything directly ahead.
   const fx = -Math.sin(car.heading), fz = -Math.cos(car.heading);
   const blockedBy = o => {
     const dx = o.x - car.x, dz = o.z - car.z, ahead = dx * fx + dz * fz;
     return ahead > 0 && ahead < 9 && Math.abs(dx * fz - dz * fx) < 2.6;
   };
-  const player = others.find(o => o.isPlayer);
-  const blocked = (player && blockedBy(player)) || (car.waited < 4 && others.some(o => o !== car && !o.isPlayer && blockedBy(o)));
+  // After a long wait, ignore other traffic for a few seconds and creep through.
+  car.creep = Math.max(0, (car.creep || 0) - dt);
+  let blocked = others.some(o => o !== car && !o.isTrain && (o.isPlayer || !car.creep) && blockedBy(o));
   car.waited = blocked ? car.waited + dt : 0;
-  const target = blocked ? 0 : dist < 14 ? Math.min(car.cruise, 6) : car.cruise;
-  car.speed += Math.max(-24 * dt, Math.min(5 * dt, target - car.speed));
-  if (dist < 4) { car.next = (car.next + 1) % path.length; [tx, tz] = path[car.next]; dist = Math.hypot(tx - car.x, tz - car.z); }
+  if (car.waited > 4) { car.creep = 3; car.waited = 0; }
+  // Level crossing: wait at the barrier while the train is near.
+  const toRail = RAIL_X - car.x;
+  if (train && Math.abs(toRail) > 6 && Math.abs(toRail) < 20 && Math.sign(toRail) === Math.sign(fx) && Math.abs(fx) > .5 &&
+      train.z + TRAIN.length / 2 > car.z - 90 && train.z - TRAIN.length / 2 < car.z + 10) blocked = true;
+  const target = blocked ? 0 : dist < 14 && path[car.next][2] ? Math.min(car.cruise, 6) : car.cruise;
+  car.speed += Math.max(-30 * dt, Math.min(5 * dt, target - car.speed));
+  if (dist < 4.5) { car.next = (car.next + 1) % path.length; [tx, tz] = path[car.next]; dist = Math.hypot(tx - car.x, tz - car.z); }
   const want = Math.atan2(car.x - tx, car.z - tz);
   const turn = Math.atan2(Math.sin(want - car.heading), Math.cos(want - car.heading));
   const maxTurn = Math.abs(car.speed) * dt / 4;
