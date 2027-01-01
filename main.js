@@ -343,7 +343,7 @@ garage.style(menu.state);garage.select(menu.state.car);
 // ---------- Loop ----------
 const clock=new THREE.Clock();
 // Suspension and camera state.
-let camYaw=player.heading,camSwing=0,steerView=0,lastHeading=player.heading,lastSpeed=0,roll=0,dive=0,shake=0,spin=0;
+let camYaw=player.heading,camSwing=0,steerView=0,lastHeading=player.heading,lastSpeed=0,roll=0,dive=0,shake=0,spin=0,reverseView=0;
 function animate(){requestAnimationFrame(animate);const seconds=clock.getDelta(),dt=Math.min(seconds,.04);watchFrameRate(seconds);
  if(!menu.open)W.stepTrain(train,dt);
  japan.update(train,clock.elapsedTime,dt);
@@ -403,7 +403,9 @@ function animate(){requestAnimationFrame(animate);const seconds=clock.getDelta()
   if(Math.abs(behind)>1.5)behind=0,camYaw=player.heading;       // reset or teleport
   camYaw+=behind*ease(4.5);
   camSwing+=(steerView*.38-camSwing)*ease(3.5);
-  const a=camYaw+camSwing,s=Math.sin(a),c=Math.cos(a);
+  // In reverse the camera swings round to face the front of the car.
+  reverseView+=((player.speed<-.3?1:0)-reverseView)*ease(6);
+  const a=camYaw+camSwing+reverseView*Math.PI,s=Math.sin(a),c=Math.cos(a);
   const cx=player.x+s*7.8,cz=player.z+c*7.8,jolt=()=>(Math.random()-.5)*shake*.7;
   camera.position.set(cx+jolt(),Math.max(y+3.1+(back-y)*.8,W.heightAt(cx,cz)+1.6)+jolt(),cz+jolt());
   camera.lookAt(player.x-s*3,y+.9+(front-y)*.8,player.z-c*3);
