@@ -93,7 +93,8 @@ function rigWheels(model, pattern, frontSign) {
     pivot.position.copy(center); pivot.add(spin);
     for (const m of meshes) { m.geometry.translate(-center.x, -center.y, -center.z); spin.add(m) }
     model.add(pivot);
-    const front = (q >= 2 ? 1 : -1) === frontSign;\n    return { pivot, spin, radius: (box.max.y - box.min.y) / 2, front, driven: !front };
+    const front = (q >= 2 ? 1 : -1) === frontSign;
+    return { pivot, spin, radius: (box.max.y - box.min.y) / 2, front, driven: !front };
   }).filter(Boolean);
 }
 // Front axle steers; rear axle is the driven axle (RWD). All four wheels still roll naturally.
