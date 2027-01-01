@@ -223,6 +223,15 @@ touchHud.innerHTML = `
   <div class="steering-area"><div class="steering-wheel" id="steeringWheel" role="slider" aria-label="Steering" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><span class="wheel-grip"></span><span class="wheel-hub">EH</span></div><small>STEER</small></div>
   <div class="pedals"><button class="touch-pedal brake-pedal" id="touchBrake" type="button">BRAKE<br><small>REVERSE</small></button><button class="touch-pedal gas-pedal" id="touchGas" type="button">GAS</button></div>`;
 document.body.appendChild(touchHud);
+
+// Detect touch-first devices and select the matching control scheme automatically.
+const mobileDevice = window.matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+document.documentElement.classList.toggle('touch-device', mobileDevice);
+touchHud.style.display = mobileDevice ? 'flex' : 'none';
+const deviceIndicator = document.createElement('div');
+deviceIndicator.textContent = mobileDevice ? 'MOBILE · TOUCH CONTROLS' : 'DESKTOP · KEYBOARD';
+deviceIndicator.style.cssText = 'position:fixed;left:24px;top:82px;z-index:6;padding:6px 9px;border:1px solid #ffffff66;border-radius:3px;background:#14232c88;color:#fff;font:700 9px Arial,sans-serif;letter-spacing:1px;text-shadow:0 1px 4px #000;pointer-events:none';
+document.body.appendChild(deviceIndicator);
 const steeringWheel = document.querySelector('#steeringWheel');
 function setTouchSteer(value) {
   touch.steer = Math.max(-1, Math.min(1, value));
