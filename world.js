@@ -412,14 +412,14 @@ export function stepCar(car, input, dt, others = []) {
 
   // Less front-wheel angle at speed keeps the car controllable.
   const limit = Math.min(.55, Math.atan(WHEELBASE * 11 / Math.max(v * v, 1)));
-  car.wheelAngle += (steer * limit - car.wheelAngle) * (1 - Math.exp(-12 * dt));
+  car.wheelAngle += (steer * limit - car.wheelAngle) * (1 - Math.exp(-22 * dt));
   let turn = -v * Math.tan(car.wheelAngle) / WHEELBASE * dt;
   // Drifting: `slip` is the angle between where the car points and where it is travelling.
   // It only builds after the handbrake, so normal driving keeps full grip.
   let slip = car.slip || 0;
   const powered = throttle && !handbrake && Math.abs(slip) > .15 && steer * slip < 0;
   if (v > 6 && (handbrake || slip)) {
-    turn -= steer * (handbrake ? 1.7 : powered ? .7 : 0) * Math.min(v / 12, 1) * dt;
+    turn -= steer * (handbrake ? 2.3 : powered ? .9 : 0) * Math.min(v / 12, 1) * dt;
     slip = (slip + turn) * Math.exp(-(handbrake ? 1.2 : powered ? 1.4 : 4) * dt);
     slip = Math.max(-.9, Math.min(.9, slip));
     v -= Math.min(v, Math.abs(slip) * (powered ? 1.5 : 5) * dt);   // sliding scrubs off speed

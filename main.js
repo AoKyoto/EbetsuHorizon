@@ -6,6 +6,7 @@ import { createGraphics } from './graphics.js';
 import { buildJapan } from './japan.js';
 import { createMenu, areaAt } from './menu.js';
 import { createSound } from './sound.js';
+import { createSkidMarks } from './skid.js';
 import { createGarage, CAR_NAMES, COLORS } from './cars.js';
 
 const mount=document.querySelector('#game');
@@ -122,6 +123,7 @@ for(const x of [-.65,.65]){
 const car=new THREE.Group();car.rotation.order='YXZ';scene.add(car);
 const standIn=boxCar(0xe8e8e4);car.add(standIn,headlights);
 const sound=createSound();
+const skids=createSkidMarks(scene);
 const garage=createGarage(car,gltfLoader,{fit,dress,clearcoat,rigWheels});
 
 // Japanese patrol car markings: a flashing red roof bar and police lettering on the doors.
@@ -363,12 +365,14 @@ function animate(){requestAnimationFrame(animate);const seconds=clock.getDelta()
  const hit=menu.open?0:player.impact||0;
  if(hit>2){sound.crash(hit);shake=Math.min(1,hit/18);}
  const ease=rate=>1-Math.exp(-rate*dt);
- steerView+=((menu.open?0:input.steer)-steerView)*ease(7);
+ steerView+=((menu.open?0:input.steer)-steerView)*ease(22);
  const turn=Math.atan2(Math.sin(player.heading-lastHeading),Math.cos(player.heading-lastHeading));lastHeading=player.heading;
  const yawRate=Math.abs(turn)<.5&&dt>0?turn/dt:0,accel=dt>0?(player.speed-lastSpeed)/dt:0;lastSpeed=player.speed;
  // The rear (driven) wheels spin up on a hard launch.
  spin=!menu.open&&input.throttle&&!input.brake&&player.speed>=0&&player.speed<8?8-player.speed:0;
  const slip=Math.max(Math.abs(player.slip||0)*2.5,input.handbrake&&Math.abs(player.speed)>5?.6:0,spin/14,Math.abs(yawRate*player.speed)/22-.35,input.brake&&player.speed>12?.5:0);
+ // Marks appear while drifting, on a wheelspin launch and under hard braking.
+ if(!menu.open)skids.update(player,Math.abs(player.slip||0)>.1||(input.handbrake&&Math.abs(player.speed)>4)||spin>2.5||(input.brake&&player.speed>16));
  sound.update({speed:player.speed,throttle:!!input.throttle,slip,quiet:menu.open||document.hidden});
  const sin=Math.sin(player.heading),cos=Math.cos(player.heading);
  // The car sits on the terrain and tilts with it.
@@ -379,7 +383,7 @@ function animate(){requestAnimationFrame(animate);const seconds=clock.getDelta()
  car.position.set(player.x,y+.04,player.z);car.rotation.set(pitch,player.heading,Math.atan2(right-left,1.6));
  // Front wheels show the steering clearly, even when the real angle is small at speed.
  standIn.visible=!garage.ready;
- turnWheels(garage.wheels.filter(w=>!w.driven),garage.scale,garage.frontSign,menu.open?0:player.speed,steerView*.5,dt);
+ turnWheels(garage.wheels.filter(w=>!w.driven),garage.scale,garage.frontSign,menu.open?0:player.speed,steerView*.62,dt);
  turnWheels(garage.wheels.filter(w=>w.driven),garage.scale,garage.frontSign,menu.open?0:input.handbrake?0:player.speed+spin,0,dt);
  shake*=Math.exp(-5*dt);
  {
