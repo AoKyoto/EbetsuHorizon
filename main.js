@@ -9,7 +9,9 @@ import { createMenu, areaAt } from './menu.js';
 const mount=document.querySelector('#game');
 const scene=new THREE.Scene();
 const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.3,3000);
-const renderer=new THREE.WebGLRenderer({antialias:true, powerPreference:'high-performance'});
+// Weak computers also skip antialiasing, which can only be chosen at start-up.
+let savedGraphics;try{savedGraphics=localStorage.getItem('nr-graphics')}catch{}
+const renderer=new THREE.WebGLRenderer({antialias:savedGraphics!=='potato', powerPreference:'high-performance'});
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 mount.appendChild(renderer.domElement);
 
@@ -22,10 +24,24 @@ const mat=(color,extra={})=>new THREE.MeshStandardMaterial({color,roughness:.8,.
 const unitBox=new THREE.BoxGeometry(1,1,1);
 
 // ---------- Models ----------
+// ---------- Loading screen ----------
 let menu;
-THREE.DefaultLoadingManager.onProgress=(url,done,total)=>menu?.loading(done/total*.95);
-THREE.DefaultLoadingManager.onLoad=()=>menu?.enable();
-const gltfLoader=new GLTFLoader();
+const loader=document.querySelector('#loader');
+function loaded(){
+ document.querySelector('#loaderFill').style.width='100%';
+ document.querySelector('#loaderPercent').textContent='100%';
+ loader.classList.add('hide');menu?.enable();
+}
+const manager=new THREE.LoadingManager();
+manager.onProgress=(url,done,total)=>{
+ const percent=Math.round(done/total*100)+'%',name=url.split('/').pop().replace(/_/g,' ').replace('.glb','');
+ document.querySelector('#loaderFill').style.width=percent;
+ document.querySelector('#loaderPercent').textContent=percent;
+ document.querySelector('#loaderText').textContent=name.length>40?'Loading models…':'Loading '+name;
+};
+manager.onLoad=()=>setTimeout(loaded,400);
+setTimeout(loaded,25000);   // never trap the player on the loading screen
+const gltfLoader=new GLTFLoader(manager);
 // Scale a model to a given length and put its wheels on the ground, centred.
 function fit(model,length){
  model.updateMatrixWorld(true);
@@ -166,6 +182,13 @@ gltfLoader.load('./vending_machine2k_retro-futuristic.glb',(gltf)=>{
  const spot=W.VENDING[0],holder=fit(gltf.scene,2.5);holder.position.set(spot.x,W.heightAt(spot.x,spot.z),spot.z);holder.rotation.y=spot.yaw;dress(holder);scene.add(holder);
 },undefined,error=>console.warn('Vending machine unavailable:',error));
 
+// ---------- Cherry Mountain (landmark near the northern pass) ----------
+gltfLoader.load('./cherry_mountain_-_super_drift_3d.glb',(gltf)=>{
+ const holder=fit(gltf.scene,180);
+ holder.position.set(-40,W.heightAt(-40,-480)-2,-480);holder.rotation.y=Math.PI*.15;
+ dress(holder,.9);scene.add(holder);
+},undefined,error=>console.warn('Cherry mountain unavailable:',error));
+
 // ---------- Minimap ----------
 const map=document.createElement('canvas');map.width=map.height=180;
 map.id='map';map.style.cssText='position:fixed;right:18px;top:118px;width:150px;height:150px;border-radius:10px;background:#0b1a22b0;pointer-events:none';
@@ -191,7 +214,7 @@ const releaseKeys=()=>{for(const key in keys)keys[key]=false};
 const resetCar=()=>Object.assign(player,W.START,{speed:0,wheelAngle:0});
 function applyTime(){graphics.setTime(menu.state.time);for(const l of headlights.children)if(l.isSpotLight)l.intensity=graphics.lamps>.9?220:0;}
 menu=createMenu({
- settings:{language:['en',['en','ja','es']],graphics:['medium',['low','medium','high']],view:['auto',['auto','near','far']],auto:['on',['on','off']],time:['day',['day','evening','night']]},
+ settings:{language:['en',['en','ja','es']],graphics:['medium',['potato','low','medium','high']],view:['auto',['auto','near','far']],auto:['on',['on','off']],time:['day',['day','evening','night']]},
  onChange(key,value){
   if(key==='graphics'){graphics.setQuality(value);applyTime();}
   if(key==='time')applyTime();
@@ -217,7 +240,7 @@ addEventListener('keydown',e=>{
  if(e.repeat)return;
  if(key==='c'){cameraMode=1-cameraMode;updateLanguage();}
  if(key==='t'){const a=['day','evening','night'];menu.set('time',a[(a.indexOf(menu.state.time)+1)%3]);}
- if(key==='g'){const a=['low','medium','high'];menu.set('graphics',a[(a.indexOf(menu.state.graphics)+1)%3]);}
+ if(key==='g'){const a=['potato','low','medium','high'];menu.set('graphics',a[(a.indexOf(menu.state.graphics)+1)%4]);}
  if(key==='r')resetCar();
 });
 // Auto optimize: if the frame rate stays low while driving, step the graphics down.
@@ -230,16 +253,15 @@ function watchFrameRate(seconds){
  frames++;frameTime+=seconds;
  if(frameTime<5)return;
  const fps=frames/frameTime;frames=0;frameTime=0;
- if(fps>=38||menu.state.graphics==='low')return;
- menu.set('graphics',menu.state.graphics==='high'?'medium':'low');
+ if(menu.state.graphics==='potato'||fps>=(menu.state.graphics==='low'?28:38))return;
+ menu.set('graphics',{high:'medium',medium:'low',low:'potato'}[menu.state.graphics]);
  const notice=document.querySelector('#notice');notice.textContent=menu.text.lowered;notice.hidden=false;
  clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>notice.hidden=true,4000);
 }
 addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
 addEventListener('blur',releaseKeys);
 graphics.setQuality(menu.state.graphics);graphics.setView(menu.state.view);applyTime();updateLanguage();menu.draw();
-menu.loading(.3);
-setTimeout(()=>menu.enable(),25000);   // never trap the player on the start-up screen
+if(loader.classList.contains('hide'))menu.enable();
 
 // ---------- Loop ----------
 const clock=new THREE.Clock();
@@ -250,7 +272,7 @@ function animate(){requestAnimationFrame(animate);const seconds=clock.getDelta()
  for(const vehicle of traffic){
   const s=vehicle.state;
   if(!menu.open)W.stepTraffic(s,dt,states,train);
-  vehicle.view.visible=Math.hypot(s.x-camera.position.x,s.z-camera.position.z)<300;
+  vehicle.view.visible=Math.hypot(s.x-camera.position.x,s.z-camera.position.z)<(menu.state.graphics==='potato'?120:300);
   vehicle.view.position.set(s.x,W.heightAt(s.x,s.z),s.z);vehicle.view.rotation.y=s.heading;
   if(vehicle.view.visible)turnWheels(vehicle.wheels,vehicle.scale,-1,menu.open?0:s.speed,0,dt);
  }

@@ -8,6 +8,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 export const QUALITY = {
+  potato: { ratio: .6, shadows: 0, post: false, ao: false, mirror: false, detail: .4, bare: true, fog: 2.2 },
   low: { ratio: .9, shadows: 0, post: false, ao: false, mirror: false, detail: .65 },
   medium: { ratio: 1.15, shadows: 2048, post: true, ao: false, mirror: false, detail: 1 },
   high: { ratio: 1.5, shadows: 4096, post: true, ao: true, mirror: true, detail: 1.25 }
@@ -56,7 +57,7 @@ export function createGraphics(renderer, scene, camera, env) {
     sunDirection.setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - time.elevation), THREE.MathUtils.degToRad(time.azimuth));
     sun.color.set(time.sun); sun.intensity = time.power;
     hemi.color.set(time.sky); hemi.groundColor.set(time.soil); hemi.intensity = time.hemi;
-    scene.fog.color.set(time.fog); scene.fog.density = time.density;
+    scene.fog.color.set(time.fog); scene.fog.density = time.density * (quality.fog || 1);
     renderer.toneMappingExposure = time.exposure;
     const u = env.sky.material.uniforms;
     u.top.value.set(time.top); u.horizon.value.set(time.fog); u.ground.value.set(time.soil);
@@ -127,6 +128,8 @@ export function createGraphics(renderer, scene, camera, env) {
       if (c.lod) c.mesh.visible = d < c.far * lodRange;
       else if (c.near) c.mesh.visible = d >= c.near * lodRange && d - c.radius < c.far * reach;
       else c.mesh.visible = d - c.radius < c.far * reach;
+      if (quality.bare && !c.near && c.far <= 170 && !c.lod) c.mesh.visible = false;   // no grass or rice plants
+      if (quality.bare) env.clouds.visible = false; else env.clouds.visible = true;
     }
     if (!composer) return renderer.render(scene, camera);
     screen.copy(camera.position).addScaledVector(sunDirection, 500).project(camera);

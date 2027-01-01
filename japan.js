@@ -362,6 +362,9 @@ export function buildJapan(scene, env) {
     for (let z = -4; z <= 4; z += 2.6) box(g, glass, 1.04, 2, z, .06, 1.8, 1.8);
     sign(g, lettering('稲穂駅', '#f4f1e6', '#23303a', 5, 1.1), 1.08, 3.7, 0, Math.PI / 2);
     sign(g, lettering('いなほ　INAHO', '#f4f1e6', '#23303a', 4, .8), 9.6, 2.6, 0, Math.PI / 2);
+    box(g, darkWood, -4.04, 1.4, 0, .1, 2.8, 2.2);                          // street entrance
+    for (const z of [-4.6, -2.6, 2.6, 4.6]) box(g, glass, -4.04, 2, z, .06, 1.6, 1.5);
+    sign(g, lettering('稲穂駅　INAHO STATION', '#f4f1e6', '#23303a', 7, 1.2), -4.08, 3.65, 0, -Math.PI / 2);
   }
 
   // Merge everything static by material and map cell, so distant cells can be hidden.

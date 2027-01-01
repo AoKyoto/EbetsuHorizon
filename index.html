@@ -10,6 +10,15 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <div id="loader">
+    <div class="loader-inner">
+      <div class="loader-brand"><span>EH</span><div><strong>EBETSU</strong><small>HORIZON</small></div></div>
+      <div class="loader-bar"><div id="loaderFill"></div></div>
+      <div id="loaderText">Loading Hokkaido…</div>
+      <div id="loaderPercent">0%</div>
+    </div>
+  </div>
+
   <div id="game"></div>
   <div class="brand"><span>EH</span><div><strong id="brandName">EBETSU HORIZON</strong><small id="brandSub">江別ホライズン</small></div></div>
   <div class="location"><span class="dot"></span> <span id="locationMain">ODORI, SAPPORO</span> <small id="locationSub">INTEGRA TYPE R</small></div>
@@ -29,7 +38,7 @@
     </svg>
     <div class="splash-petals" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
     <div class="splash-title"><h1>EBETSU<br>HORIZON</h1><h2>江別ホライズン</h2><p>A drive through Hokkaido</p></div>
-    <div class="splash-load"><div class="splash-bar"><i></i></div><div class="splash-status">Loading</div></div>
+    <div class="splash-load"><div class="splash-status"></div></div>
   </div>
   <script type="importmap">
     {
