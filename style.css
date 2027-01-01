@@ -44,7 +44,7 @@
   .steering-wheel:before{width:9px;height:48%;left:calc(50% - 4px);top:4px}
   .steering-wheel:after{height:9px;width:48%;left:4px;top:calc(50% - 4px)}
   .wheel-hub{position:absolute;z-index:1;left:50%;top:50%;transform:translate(-50%,-50%);width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:#23333d;color:#fff;font:900 9px Arial,sans-serif;border:2px solid #9eabb1}
-  .steering-area{order:1;margin-left:0;align-self:flex-end}\n  .pedals{order:2;flex-direction:column;align-items:stretch;justify-content:flex-end;gap:12px;padding-bottom:4px;margin-right:0}\n  .brake-pedal{order:1}\n  .gas-pedal{order:2}
+  .steering-area{order:1;margin-left:0;align-self:flex-end}\n  .pedals{order:2;flex-direction:row;align-items:center;justify-content:flex-end;gap:10px;padding-bottom:4px;margin-right:0}\n  .brake-pedal{order:1}\n  .gas-pedal{order:2}
   .touch-pedal{width:clamp(76px,19vw,100px);height:clamp(58px,13vw,76px);border:1px solid #ffffffb8;border-radius:14px;background:#152832b8;color:#fff;box-shadow:0 4px 14px #0006;backdrop-filter:blur(7px);font:900 11px Arial,sans-serif;letter-spacing:1px;text-shadow:0 1px 3px #000;touch-action:none;user-select:none;-webkit-user-select:none}
   .touch-pedal small{font-size:8px;letter-spacing:1px}
   .gas-pedal{background:#1c755dcc}.brake-pedal{background:#8b303dcc}
