@@ -72,3 +72,36 @@ body.in-menu .camera-label{display:none}
 }
 #loaderText { font-size: 13px; letter-spacing: 1px; opacity: .85; margin-bottom: 6px; }
 #loaderPercent { font-size: 12px; letter-spacing: 2px; opacity: .6; }
+
+
+/* ---------- Mobile touch driving ---------- */
+#mobileControls{display:none}
+@media (pointer:coarse), (max-width:700px){
+  #mobileControls{display:flex;position:fixed;inset:auto 0 max(18px,env(safe-area-inset-bottom)) 0;z-index:12;align-items:flex-end;justify-content:space-between;padding:0 18px;pointer-events:none;touch-action:none}
+  .steering-area,.pedals{display:flex;align-items:center;gap:8px;pointer-events:auto}
+  .steering-area{flex-direction:column}
+  .steering-area>small{font:700 9px Arial,sans-serif;letter-spacing:2px;color:#fff;text-shadow:0 1px 5px #000}
+  .steering-wheel{--wheel-turn:0deg;width:clamp(104px,25vw,142px);height:clamp(104px,25vw,142px);border:9px solid #e7edf0;border-radius:50%;background:radial-gradient(circle,#253640 0 17%,#111b22 18% 27%,#43535b 28% 31%,#18242c 32%);box-shadow:0 5px 18px #0008,inset 0 0 0 3px #81919a;position:relative;transform:rotate(var(--wheel-turn));touch-action:none}
+  .steering-wheel:before,.steering-wheel:after{content:"";position:absolute;background:#dce4e8;border-radius:5px}
+  .steering-wheel:before{width:9px;height:48%;left:calc(50% - 4px);top:4px}
+  .steering-wheel:after{height:9px;width:48%;left:4px;top:calc(50% - 4px)}
+  .wheel-hub{position:absolute;z-index:1;left:50%;top:50%;transform:translate(-50%,-50%);width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:#23333d;color:#fff;font:900 9px Arial,sans-serif;border:2px solid #9eabb1}
+  .steering-area{order:1;margin-left:0;align-self:flex-end}\n  .pedals{order:2;flex-direction:row;align-items:center;justify-content:flex-end;gap:10px;padding-bottom:4px;margin-right:0}\n  .brake-pedal{order:1}\n  .gas-pedal{order:2}
+  .touch-pedal{width:clamp(76px,19vw,100px);height:clamp(58px,13vw,76px);border:1px solid #ffffffb8;border-radius:14px;background:#152832b8;color:#fff;box-shadow:0 4px 14px #0006;backdrop-filter:blur(7px);font:900 11px Arial,sans-serif;letter-spacing:1px;text-shadow:0 1px 3px #000;touch-action:none;user-select:none;-webkit-user-select:none}
+  .touch-pedal small{font-size:8px;letter-spacing:1px}
+  .gas-pedal{background:#1c755dcc}.brake-pedal{background:#8b303dcc}
+  .touch-pedal.pressed{filter:brightness(1.45);transform:scale(.96);box-shadow:0 0 0 2px #ffffff88}
+  .hud{bottom:clamp(150px,29vw,190px);right:16px;gap:8px}
+  .speed strong{font-size:clamp(32px,8vw,44px)}
+  .camera-label{bottom:clamp(145px,28vw,185px);left:16px;font-size:8px}
+  .help{display:none}
+  .brand{z-index:4}
+  .location{z-index:4;max-width:48vw;font-size:8px}
+  #mobileControls button{outline:none}
+}
+@media (pointer:fine) and (min-width:701px){#mobileControls{display:none!important}}
+
+/* Touch-capable devices use the virtual driving controls even on larger screens. */
+.touch-device #mobileControls{display:flex!important}
+
+body.in-menu #mobileControls,body.in-menu #deviceIndicator{display:none!important}
