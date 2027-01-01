@@ -93,10 +93,10 @@ function rigWheels(model, pattern, frontSign) {
     pivot.position.copy(center); pivot.add(spin);
     for (const m of meshes) { m.geometry.translate(-center.x, -center.y, -center.z); spin.add(m) }
     model.add(pivot);
-    return { pivot, spin, radius: (box.max.y - box.min.y) / 2, front: (q >= 2 ? 1 : -1) === frontSign };
+    const front = (q >= 2 ? 1 : -1) === frontSign;\n    return { pivot, spin, radius: (box.max.y - box.min.y) / 2, front, driven: !front };
   }).filter(Boolean);
 }
-// frontSign is the model's own forward axis; direction flips the spin to match it.
+// Front axle steers; rear axle is the driven axle (RWD). All four wheels still roll naturally.
 function turnWheels(wheels, scale, frontSign, speed, angle, dt) {
   for (const w of wheels) {
     w.spin.rotation.x += frontSign * speed * dt / (w.radius * scale);
@@ -215,6 +215,40 @@ function applyTime() { graphics.setTime(timeOfDay); for (const l of headlights.c
 timeButton.addEventListener('click', () => { cycleTime(); timeButton.blur() }); qualityButton.addEventListener('click', () => { cycleQuality(); qualityButton.blur() });
 const player = { ...W.START, speed: 0, wheelAngle: 0, isPlayer: true };
 let cameraMode = 0; const keys = {};
+// Touch controls: a draggable virtual steering wheel plus floating pedals.
+const touch = { throttle: false, brake: false, steer: 0, pointer: null, centerX: 0, centerY: 0, angle: 0 };
+const touchHud = document.createElement('div'); touchHud.id = 'mobileControls';
+touchHud.innerHTML = `
+  <div class="steering-area"><div class="steering-wheel" id="steeringWheel" role="slider" aria-label="Steering" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><span class="wheel-grip"></span><span class="wheel-hub">EH</span></div><small>STEER</small></div>
+  <div class="pedals"><button class="touch-pedal brake-pedal" id="touchBrake" type="button">BRAKE<br><small>REVERSE</small></button><button class="touch-pedal gas-pedal" id="touchGas" type="button">ACCEL</button></div>`;
+document.body.appendChild(touchHud);
+const steeringWheel = document.querySelector('#steeringWheel');
+function setTouchSteer(value) {
+  touch.steer = Math.max(-1, Math.min(1, value));
+  steeringWheel.style.setProperty('--wheel-turn', (touch.steer * 135) + 'deg');
+  steeringWheel.setAttribute('aria-valuenow', String(Math.round(touch.steer * 100)));
+}
+steeringWheel.addEventListener('pointerdown', e => {
+  e.preventDefault(); touch.pointer = e.pointerId; steeringWheel.setPointerCapture(e.pointerId);
+  const r = steeringWheel.getBoundingClientRect(); touch.centerX = r.left + r.width / 2; touch.centerY = r.top + r.height / 2;
+  const a = Math.atan2(e.clientY - touch.centerY, e.clientX - touch.centerX); touch.angle = a; setTouchSteer(Math.sin(a));
+});
+steeringWheel.addEventListener('pointermove', e => {
+  if (touch.pointer !== e.pointerId) return;
+  const dx = e.clientX - touch.centerX, dy = e.clientY - touch.centerY;
+  setTouchSteer(Math.max(-1, Math.min(1, dx / 64)));
+});
+function releaseSteering(e) { if (touch.pointer !== e.pointerId) return; touch.pointer = null; setTouchSteer(0); }
+steeringWheel.addEventListener('pointerup', releaseSteering);
+steeringWheel.addEventListener('pointercancel', releaseSteering);
+function bindPedal(id, property) {
+  const el = document.querySelector(id);
+  const down = e => { e.preventDefault(); el.setPointerCapture(e.pointerId); touch[property] = true; el.classList.add('pressed'); };
+  const up = () => { touch[property] = false; el.classList.remove('pressed'); };
+  el.addEventListener('pointerdown', down); el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
+}
+bindPedal('#touchGas', 'throttle'); bindPedal('#touchBrake', 'brake');
 let language = 'en';
 const text = (id, value) => document.querySelector(id).textContent = value;
 function updateLanguage() {
@@ -252,8 +286,9 @@ function animate() {
     turnWheels(vehicle.wheels, vehicle.scale, -1, s.speed, 0, dt);
   }
   const input = {
-    throttle: keys.w || keys.arrowup, brake: keys.s || keys.arrowdown,
-    steer: (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0)
+    throttle: keys.w || keys.arrowup || touch.throttle,
+    brake: keys.s || keys.arrowdown || touch.brake,
+    steer: Math.max(-1, Math.min(1, (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0) + touch.steer))
   };
   W.stepCar(player, input, dt, traffic.map(t => t.state));
   const sin = Math.sin(player.heading), cos = Math.cos(player.heading);
