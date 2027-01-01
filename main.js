@@ -221,7 +221,7 @@ const touch = { throttle: false, brake: false, steer: 0, pointer: null, centerX:
 const touchHud = document.createElement('div'); touchHud.id = 'mobileControls';
 touchHud.innerHTML = `
   <div class="steering-area"><div class="steering-wheel" id="steeringWheel" role="slider" aria-label="Steering" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><span class="wheel-grip"></span><span class="wheel-hub">EH</span></div><small>STEER</small></div>
-  <div class="pedals"><button class="touch-pedal brake-pedal" id="touchBrake" type="button">BRAKE<br><small>REVERSE</small></button><button class="touch-pedal gas-pedal" id="touchGas" type="button">ACCEL</button></div>`;
+  <div class="pedals"><button class="touch-pedal brake-pedal" id="touchBrake" type="button">BRAKE<br><small>REVERSE</small></button><button class="touch-pedal gas-pedal" id="touchGas" type="button">GAS</button></div>`;
 document.body.appendChild(touchHud);
 const steeringWheel = document.querySelector('#steeringWheel');
 function setTouchSteer(value) {
