@@ -3,6 +3,8 @@ export const TEXT = {
   en: {
     title: 'EBETSU HORIZON', tagline: 'A drive through Hokkaido', play: 'Play', resume: 'Resume', options: 'Options', back: 'Back', menu: 'Menu',
     language: 'Language', graphics: 'Graphics', view: 'View distance', time: 'Time of day', auto: 'Auto optimize', reset: 'Return to start', sound: 'Sound',
+    tuning: 'Tuning', engine: 'Engine', brakes: 'Brakes', grip: 'Steering grip', drift: 'Drift setup', ride: 'Ride height', police: 'Police chases',
+    stock: 'Stock', sport: 'Sport', race: 'Race', dropped: 'Lowered', slammed: 'Slammed', pursuit: 'POLICE CHASE!', escaped: 'YOU ESCAPED', busted: 'BUSTED',
     garage: 'Garage', car: 'Car', paint: 'Paint', rims: 'Rims', wing: 'Rear wing', glow: 'Underglow', factory: 'Factory', red: 'Red', white: 'White', black: 'Black', blue: 'Blue', yellow: 'Yellow', purple: 'Purple', pink: 'Pink', green: 'Green', silver: 'Silver', gold: 'Gold',
     potato: 'Potato (weak PCs)', low: 'Low', medium: 'Medium', high: 'High', near: 'Near', far: 'Far', day: 'Day', evening: 'Dusk', night: 'Night', on: 'On', off: 'Off', autoView: 'Auto',
     languageName: 'English', chase: 'CHASE CAMERA', cockpit: 'COCKPIT CAMERA', loading: 'Loading', start: 'Press any key or tap to start',
@@ -14,6 +16,8 @@ export const TEXT = {
   ja: {
     title: '江別ホライズン', tagline: '北海道をめぐるドライブ', play: 'スタート', resume: 'ゲームに戻る', options: '設定', back: '戻る', menu: 'メニュー',
     language: '言語', graphics: '画質', view: '描画距離', time: '時間帯', auto: '自動最適化', reset: 'スタート地点に戻る', sound: 'サウンド',
+    tuning: 'チューニング', engine: 'エンジン', brakes: 'ブレーキ', grip: 'グリップ', drift: 'ドリフト仕様', ride: '車高', police: 'パトカー追跡',
+    stock: 'ノーマル', sport: 'スポーツ', race: 'レース', dropped: 'ローダウン', slammed: 'ベタ車高', pursuit: 'パトカーに追われている！', escaped: '逃げ切った！', busted: '検挙！',
     garage: 'ガレージ', car: '車種', paint: 'ボディカラー', rims: 'ホイール', wing: 'リアウイング', glow: 'アンダーライト', factory: '純正', red: '赤', white: '白', black: '黒', blue: '青', yellow: '黄', purple: '紫', pink: 'ピンク', green: '緑', silver: '銀', gold: '金',
     potato: '超軽量', low: '低', medium: '中', high: '高', near: '近い', far: '遠い', day: '昼', evening: '夕方', night: '夜', on: 'オン', off: 'オフ', autoView: '自動',
     languageName: '日本語', chase: '追従視点', cockpit: '運転席視点', loading: '読み込み中', start: 'キーを押すかタップして開始',
@@ -25,6 +29,8 @@ export const TEXT = {
   es: {
     title: 'EBETSU HORIZON', tagline: 'Un paseo en coche por Hokkaido', play: 'Jugar', resume: 'Continuar', options: 'Opciones', back: 'Volver', menu: 'Menú',
     language: 'Idioma', graphics: 'Gráficos', view: 'Distancia de visión', time: 'Hora del día', auto: 'Optimización automática', reset: 'Volver al inicio', sound: 'Sonido',
+    tuning: 'Preparación', engine: 'Motor', brakes: 'Frenos', grip: 'Agarre', drift: 'Ajuste de derrape', ride: 'Altura', police: 'Persecuciones',
+    stock: 'De serie', sport: 'Deportivo', race: 'Competición', dropped: 'Rebajado', slammed: 'Al suelo', pursuit: '¡TE PERSIGUE LA POLICÍA!', escaped: 'HAS ESCAPADO', busted: 'TE HAN PILLADO',
     garage: 'Garaje', car: 'Coche', paint: 'Pintura', rims: 'Llantas', wing: 'Alerón', glow: 'Luz inferior', factory: 'De fábrica', red: 'Rojo', white: 'Blanco', black: 'Negro', blue: 'Azul', yellow: 'Amarillo', purple: 'Morado', pink: 'Rosa', green: 'Verde', silver: 'Plata', gold: 'Oro',
     potato: 'Mínimos', low: 'Bajos', medium: 'Medios', high: 'Altos', near: 'Corta', far: 'Larga', day: 'Día', evening: 'Atardecer', night: 'Noche', on: 'Sí', off: 'No', autoView: 'Automática',
     languageName: 'Español', chase: 'CÁMARA DE SEGUIMIENTO', cockpit: 'CÁMARA INTERIOR', loading: 'Cargando', start: 'Pulsa una tecla o toca para empezar',
@@ -47,7 +53,7 @@ export function areaAt(x, z) {
 }
 
 // settings: { key: [value, allowed values] }. onChange(key, value) applies them.
-export function createMenu({ settings, garageKeys = [], names = {}, onChange, onPlay, onReset }) {
+export function createMenu({ settings, pages = {}, names = {}, onChange, onPlay, onReset }) {
   const load = key => { try { return localStorage.getItem('nr-' + key); } catch { return null; } };
   const save = (key, value) => { try { localStorage.setItem('nr-' + key, value); } catch {} };
   const state = {};
@@ -94,12 +100,12 @@ export function createMenu({ settings, garageKeys = [], names = {}, onChange, on
     const add = (label, action, kind, key) => { const b = button(label, action, kind); b.dataset.key = key; card.appendChild(b); return b; };
     if (page === 'home') {
       add(started ? t.resume : t.play, () => show(false), 'primary', 'play');
-      add(t.garage, () => { page = 'garage'; draw(); }, '', 'garage');
+      for (const name of Object.keys(pages)) add(t[name], () => { page = name; draw(); }, '', name);
       add(t.options, () => { page = 'options'; draw(); }, '', 'options');
       if (started) add(t.reset, () => { onReset(); show(false); }, '', 'reset');
     } else {
       for (const [key, [, allowed]] of Object.entries(settings)) {
-        if (garageKeys.includes(key) !== (page === 'garage')) continue;
+        if (pages[page] ? !pages[page].includes(key) : Object.values(pages).some(list => list.includes(key))) continue;
         const value = state[key], name = key === 'language' ? t.languageName : names[value] || t[value === 'auto' ? 'autoView' : value];
         add(`<span>${t[key]}</span><b>${name}</b>`, () => set(key, allowed[(allowed.indexOf(value) + 1) % allowed.length]), 'row', key);
       }

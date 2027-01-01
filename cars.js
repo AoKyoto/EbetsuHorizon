@@ -140,11 +140,11 @@ export function createGarage(car, loader, { fit, dress, clearcoat, rigWheels }) 
     get scale() { return current?.scale ?? 1; },
     get frontSign() { return current?.frontSign ?? 1; },
     // roll and dive are for a model facing +Z; bump is in metres.
-    lean(dive, roll, bump) {
+    lean(dive, roll, bump, drop = 0) {
       extras.children[0].rotation.set(-dive, 0, -roll);
       if (!current) return;
       current.chassis.rotation.set(dive * current.frontSign, 0, roll * current.frontSign);
-      current.chassis.position.y = current.rest + bump / current.scale;
+      current.chassis.position.y = current.rest + (bump - drop) / current.scale;
     }
   };
 }

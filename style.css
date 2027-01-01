@@ -107,3 +107,8 @@ body.in-menu .camera-label{display:none}
 body.in-menu #mobileControls,body.in-menu #deviceIndicator{display:none!important}
 
 .menu-card{max-height:100vh;overflow-y:auto}
+
+#chase{position:fixed;left:50%;top:88px;transform:translateX(-50%);z-index:8;padding:10px 22px;border-radius:4px;color:#fff;font-weight:900;font-size:clamp(15px,2.4vw,24px);letter-spacing:3px;white-space:nowrap;pointer-events:none;background:#b3121ddd}
+#chase[hidden]{display:none}#chase.chase{animation:siren .65s steps(1) infinite}#chase.escaped{background:#1d7a4ddd}#chase.busted{background:#14232cee}
+@keyframes siren{50%{background:#5c0a10dd}}
+body.in-menu #chase{display:none}

@@ -25,6 +25,10 @@ A browser-based 3D driving experience set in a stylized Hokkaido / Jozankei area
 | G | Cycle graphics quality |
 
 Garage (in the menu): Integra Type R, Silvia S13, Corolla AE86, Horizon GT, with paint, rims, rear wing and underglow.
+
+Tuning (in the menu): engine, brakes, grip, drift setup and ride height.
+
+Police: speed past a patrol car (over about 70 km/h, or 100 km/h on the expressway) and it will chase you. Lose them to escape; stop beside them and you are busted. Chases can be turned off in Options.
 | R | Reset car |
 | Esc | Menu |
 | M | Sound on / off |

@@ -7,6 +7,7 @@ import { buildJapan } from './japan.js';
 import { createMenu, areaAt } from './menu.js';
 import { createSound } from './sound.js';
 import { createSkidMarks } from './skid.js';
+import { createPolice } from './police.js';
 import { createGarage, CAR_NAMES, COLORS } from './cars.js';
 
 const mount=document.querySelector('#game');
@@ -280,18 +281,33 @@ bindPedal('#touchDrift', 'handbrake'); bindPedal('#touchGas', 'throttle'); bindP
 const text=(id,value)=>{const el=document.querySelector(id);if(el.textContent!==value)el.textContent=value};
 const releaseKeys=()=>{for(const key in keys)keys[key]=false;touch.throttle=touch.brake=touch.handbrake=false;touch.steer=0;};
 const resetCar=()=>Object.assign(player,W.START,{speed:0,wheelAngle:0,slip:0});
+// What each tuning level does to the car.
+function applyTune(){
+ const pick=(key,values)=>values[['stock','sport','race'].indexOf(menu.state[key])];
+ player.tune={power:pick('engine',[1,1.3,1.65]),top:pick('engine',[1,1.12,1.27]),brake:pick('brakes',[1,1.25,1.5]),grip:pick('grip',[1,1.2,1.4]),drift:pick('drift',[1,1.2,1.45])};
+}
+// Messages across the top of the screen during a chase.
+const banner=document.createElement('div');banner.id='chase';banner.hidden=true;document.body.appendChild(banner);
+let bannerTimer;
+const police=createPolice(traffic.filter(v=>v.model===2).map(v=>v.state),event=>{
+ banner.textContent=menu.text[event==='chase'?'pursuit':event];banner.className=event;banner.hidden=false;
+ clearTimeout(bannerTimer);if(event!=='chase')bannerTimer=setTimeout(()=>banner.hidden=true,3500);
+});
 function applyTime(){graphics.setTime(menu.state.time);for(const l of headlights.children)if(l.isSpotLight)l.intensity=graphics.lamps>.9?220:0;}
 menu=createMenu({
  settings:{language:['en',['en','ja','es']],graphics:['medium',['potato','low','medium','high']],view:['auto',['auto','near','far']],auto:['on',['on','off']],time:['day',['day','evening','night']],sound:['on',['on','off']],
   car:['integra',Object.keys(CAR_NAMES)],paint:['factory',['factory',...Object.keys(COLORS).filter(c=>c!=='gold')]],
-  rims:['factory',['factory','silver','black','gold','white','red']],wing:['off',['off','on']],glow:['off',['off','blue','pink','green','purple','red','yellow']]},
- garageKeys:['car','paint','rims','wing','glow'],names:CAR_NAMES,
+  rims:['factory',['factory','silver','black','gold','white','red']],wing:['off',['off','on']],glow:['off',['off','blue','pink','green','purple','red','yellow']],
+  engine:['stock',['stock','sport','race']],brakes:['stock',['stock','sport','race']],grip:['stock',['stock','sport','race']],drift:['stock',['stock','sport','race']],ride:['stock',['stock','dropped','slammed']],police:['on',['on','off']]},
+ pages:{garage:['car','paint','rims','wing','glow'],tuning:['engine','brakes','grip','drift','ride']},names:CAR_NAMES,
  onChange(key,value){
   if(key==='graphics'){graphics.setQuality(value);applyTime();}
   if(key==='time')applyTime();
   if(key==='view')graphics.setView(value);
   if(key==='sound')sound.mute(value==='off');
   if(key==='car')garage.select(value);
+  if(['engine','brakes','grip','drift'].includes(key))applyTune();
+  if(key==='police'&&value==='off')police.stop(player);
   if(['paint','rims','wing','glow'].includes(key))garage.style({[key]:value});
   updateLanguage();
  },
@@ -338,7 +354,7 @@ addEventListener('blur',releaseKeys);
 graphics.setQuality(menu.state.graphics);graphics.setView(menu.state.view);applyTime();updateLanguage();menu.draw();
 if(loader.classList.contains('hide'))menu.enable();
 sound.mute(menu.state.sound==='off');
-garage.style(menu.state);garage.select(menu.state.car);
+garage.style(menu.state);garage.select(menu.state.car);applyTune();
 
 // ---------- Loop ----------
 const clock=new THREE.Clock();
@@ -350,18 +366,23 @@ function animate(){requestAnimationFrame(animate);const seconds=clock.getDelta()
  const carriages=W.trainCircles(train),states=[player,...traffic.map(t=>t.state)];
  for(const vehicle of traffic){
   const s=vehicle.state;
-  if(!menu.open)W.stepTraffic(s,dt,states,train);
+  if(!menu.open&&!s.chasing)W.stepTraffic(s,dt,states,train);
   vehicle.view.visible=Math.hypot(s.x-camera.position.x,s.z-camera.position.z)<(menu.state.graphics==='potato'?120:300);
   const dx=-Math.sin(s.heading)*1.5,dz=-Math.cos(s.heading)*1.5,nose=W.heightAt(s.x+dx,s.z+dz),tail=W.heightAt(s.x-dx,s.z-dz);
   vehicle.view.position.set(s.x,(nose+tail)/2+.03,s.z);vehicle.view.rotation.set(Math.atan2(nose-tail,3),s.heading,0);
   if(vehicle.view.visible)turnWheels(vehicle.wheels,vehicle.scale,-1,menu.open?0:s.speed,0,dt);
  }
- policeLamps.forEach((material,k)=>material.color.set((Math.floor(clock.elapsedTime*5)+k)%2?0xff1808:0x4a0804));
+ policeLamps.forEach((material,k)=>material.color.set((Math.floor(clock.elapsedTime*(police.active?11:5))+k)%2?0xff1808:0x4a0804));
  const input={
   handbrake:keys[' ']||touch.handbrake,throttle:keys.w||keys.arrowup||touch.throttle,brake:keys.s||keys.arrowdown||touch.brake,
   steer:Math.max(-1,Math.min(1,(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0)+touch.steer))
  };
  if(!menu.open)W.stepCar(player,input,dt,[...states.slice(1),...carriages]);
+ if(!menu.open){
+  // The limit is higher on the expressway.
+  police.update(player,dt,{enabled:menu.state.police==='on',limit:areaAt(player.x,player.z)==='highway'?28:19.5});
+  if(!police.active&&banner.className==='chase')banner.hidden=true;
+ }
  const hit=menu.open?0:player.impact||0;
  if(hit>2){sound.crash(hit);shake=Math.min(1,hit/18);}
  const ease=rate=>1-Math.exp(-rate*dt);
@@ -373,7 +394,7 @@ function animate(){requestAnimationFrame(animate);const seconds=clock.getDelta()
  const slip=Math.max(Math.abs(player.slip||0)*2.5,input.handbrake&&Math.abs(player.speed)>5?.6:0,spin/14,Math.abs(yawRate*player.speed)/22-.35,input.brake&&player.speed>12?.5:0);
  // Marks appear while drifting, on a wheelspin launch and under hard braking.
  if(!menu.open)skids.update(player,Math.abs(player.slip||0)>.1||(input.handbrake&&Math.abs(player.speed)>4)||spin>2.5||(input.brake&&player.speed>16));
- sound.update({speed:player.speed,throttle:!!input.throttle,slip,quiet:menu.open||document.hidden});
+ sound.update({siren:police.active>0,speed:player.speed,throttle:!!input.throttle,slip,quiet:menu.open||document.hidden});
  const sin=Math.sin(player.heading),cos=Math.cos(player.heading);
  // The car sits on the terrain and tilts with it.
  const ground=(x,z)=>W.heightAt(x,z);
@@ -391,7 +412,7 @@ function animate(){requestAnimationFrame(animate);const seconds=clock.getDelta()
   dive+=(THREE.MathUtils.clamp(-accel*.0028,-.035,.055)-dive)*ease(6);
   const rough=W.distanceToRoad(player.x,player.z)>W.ROAD_HALF?.035:.007;
   const bump=Math.sin(clock.elapsedTime*23)*rough*Math.min(1,Math.abs(player.speed)/10);
-  garage.lean(dive+Math.sin(clock.elapsedTime*40)*shake*.05,roll,bump);
+  garage.lean(dive+Math.sin(clock.elapsedTime*40)*shake*.05,roll,bump,{stock:0,dropped:.06,slammed:.11}[menu.state.ride]);
  }
  if(menu.open){
   // Home screen: a slow circle around the car.

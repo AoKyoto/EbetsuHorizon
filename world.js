@@ -399,30 +399,46 @@ function pushOut(c, others) {
 // ---------- Driving ----------
 export const MAX_SPEED = 35, MAX_REVERSE = 9, WHEELBASE = 2.6;
 
+const STOCK = { power: 1, top: 1, brake: 1, grip: 1, drift: 1 };
 export function stepCar(car, input, dt, others = []) {
   const { throttle, brake, steer, handbrake } = input;   // steer: -1 left, +1 right
   let v = car.speed;
-  if (handbrake) v -= Math.sign(v) * Math.min(Math.abs(v), (Math.abs(steer) > .1 ? 4 : 12) * dt);
-  else if (throttle && !brake) v += (v < 0 ? 20 : 10 * (1 - Math.max(v, 0) / (MAX_SPEED * 1.15))) * dt;
-  else if (brake && !throttle) v -= (v > 0 ? 22 : 7) * dt;
+  const tune = car.tune || STOCK, top = MAX_SPEED * tune.top;
+  if (handbrake) v -= Math.sign(v) * Math.min(Math.abs(v), (Math.abs(steer) > .1 ? 3 : 12) * dt);
+  else if (throttle && !brake) v += (v < 0 ? 20 : 10 * tune.power * (1 - Math.max(v, 0) / (top * 1.15))) * dt;
+  else if (brake && !throttle) v -= (v > 0 ? 22 * tune.brake : 7) * dt;
   else v -= Math.sign(v) * Math.min(Math.abs(v), (1.5 + Math.abs(v) * .12) * dt);
   const onRoad = distanceToRoad(car.x, car.z) <= ROAD_HALF + .5;
   if (!onRoad && Math.abs(v) > 11) v -= Math.sign(v) * Math.min(Math.abs(v) - 11, 14 * dt);   // grass is slow
-  v = Math.max(-MAX_REVERSE, Math.min(MAX_SPEED, v));
+  v = Math.max(-MAX_REVERSE, Math.min(top, v));
 
   // Less front-wheel angle at speed keeps the car controllable.
-  const limit = Math.min(.55, Math.atan(WHEELBASE * 11 / Math.max(v * v, 1)));
+  const limit = Math.min(.55, Math.atan(WHEELBASE * 11 * tune.grip / Math.max(v * v, 1)));
   car.wheelAngle += (steer * limit - car.wheelAngle) * (1 - Math.exp(-22 * dt));
   let turn = -v * Math.tan(car.wheelAngle) / WHEELBASE * dt;
   // Drifting: `slip` is the angle between where the car points and where it is travelling.
-  // It only builds after the handbrake, so normal driving keeps full grip.
+  // A drift holds a set angle and turns at a steady rate, so it behaves the same every time.
+  // It only starts with the handbrake, so normal driving keeps full grip.
   let slip = car.slip || 0;
-  const powered = throttle && !handbrake && Math.abs(slip) > .15 && steer * slip < 0;
-  if (v > 6 && (handbrake || slip)) {
-    turn -= steer * (handbrake ? 2.3 : powered ? .9 : 0) * Math.min(v / 12, 1) * dt;
-    slip = (slip + turn) * Math.exp(-(handbrake ? 1.2 : powered ? 1.4 : 4) * dt);
-    slip = Math.max(-.9, Math.min(.9, slip));
-    v -= Math.min(v, Math.abs(slip) * (powered ? 1.5 : 5) * dt);   // sliding scrubs off speed
+  const ease = rate => 1 - Math.exp(-rate * dt);
+  const starting = handbrake && v > 6 && Math.abs(steer) > .1;
+  if (v > 6 && (starting || slip)) {
+    const into = steer * slip < -.01;                 // steering the way the car is sliding
+    const against = steer * slip > .01;               // counter-steering
+    const holding = starting || (throttle && !brake && !against && Math.abs(slip) > .12);
+    const before = slip;
+    let course = turn * .5;                           // how much the direction of travel changes
+    if (holding && (starting || into)) {
+      slip += (-steer * Math.min(.85, .58 * tune.drift) - slip) * ease(handbrake ? 5 : 3.5);
+      course = -steer * .95 * tune.drift * Math.min(v / 14, 1) * dt;
+    } else if (holding) {
+      slip *= Math.exp(-.9 * dt);                     // keys released: the slide fades gently
+      course = slip * .9 * dt;                       // keep curving the same way
+    } else slip *= Math.exp(-(handbrake ? 1.5 : 4.5) * dt);
+    turn = course + slip - before;
+    // On the throttle the slide settles at a steady speed (about 70 to 85 km/h).
+    if (holding && throttle) v = car.speed + (car.speed < 19 ? 5 : car.speed > 24 ? -5 : -.5) * dt;
+    else v -= Math.min(v, Math.abs(slip) * 4 * dt);
     if (!handbrake && Math.abs(slip) < .03) slip = 0;
   } else slip = 0;
   car.heading += turn;
