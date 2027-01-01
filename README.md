@@ -25,6 +25,7 @@ A browser-based 3D driving experience set in a stylized Hokkaido / Jozankei area
 | G | Cycle graphics quality |
 | R | Reset car |
 | Esc | Menu |
+| M | Sound on / off |
 | G | Cycle graphics (includes Potato for weak computers) |
 
 ## Run locally

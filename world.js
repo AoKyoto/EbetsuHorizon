@@ -414,6 +414,7 @@ export function stepCar(car, input, dt, others = []) {
   car.wheelAngle += (steer * limit - car.wheelAngle) * (1 - Math.exp(-12 * dt));
   car.heading -= v * Math.tan(car.wheelAngle) / WHEELBASE * dt;
   car.speed = v;
+  car.impact = 0;   // how hard something was hit during this step, for sound and shake
 
   // Move in small steps so fast cars cannot jump through posts.
   const steps = Math.max(1, Math.ceil(Math.abs(v) * dt / .4));
@@ -430,6 +431,7 @@ export function stepCar(car, input, dt, others = []) {
         // Lose only the speed that was going into the obstacle, so glancing hits slide.
         const len = Math.hypot(px, pz);
         const into = -(-Math.sin(car.heading) * px - Math.cos(car.heading) * pz) / len * Math.sign(car.speed);
+        if (into > 0) car.impact = Math.max(car.impact, into * Math.abs(car.speed));
         if (into > 0) car.speed *= 1 - Math.min(1, into * into);
       }
       if (!hit) break;

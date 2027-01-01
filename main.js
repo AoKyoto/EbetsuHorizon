@@ -5,6 +5,7 @@ import { buildEnvironment } from './environment.js';
 import { createGraphics } from './graphics.js';
 import { buildJapan } from './japan.js';
 import { createMenu, areaAt } from './menu.js';
+import { createSound } from './sound.js';
 
 const mount=document.querySelector('#game');
 const scene=new THREE.Scene();
@@ -118,10 +119,17 @@ for(const x of [-.65,.65]){
 }
 // Player: Honda Integra DC2. The source model faces +Z, so it is turned around.
 const car=new THREE.Group();car.rotation.order='YXZ';car.add(boxCar(0xe8e8e4),headlights);scene.add(car);
-let playerWheels=[],playerScale=1;
+let playerWheels=[],playerScale=1,chassis=null;
+const sound=createSound();
 gltfLoader.load('./honda_integra_dc2_type-r_1995.glb',(gltf)=>{
  const model=gltf.scene;
  playerWheels=rigWheels(model,/rubber|wheel_metal|brake_disc/i,1);
+ // Everything except the wheels goes on a chassis that can lean and bounce over them.
+ const pivots=new Set(playerWheels.map(w=>w.pivot)),centre=new THREE.Vector3();
+ for(const p of pivots)centre.addScaledVector(p.position,1/pivots.size);
+ chassis=new THREE.Group();chassis.position.copy(centre);
+ for(const child of [...model.children])if(!pivots.has(child)){child.position.sub(centre);chassis.add(child);}
+ model.add(chassis);chassis.userData.rest=centre.y;
  const holder=fit(model,4.5);holder.rotation.y=Math.PI;playerScale=holder.scale.x;
  clearcoat(holder);dress(holder);car.clear();car.add(holder);car.add(headlights);
 },undefined,(error)=>console.error('Could not load the Integra GLB:',error));
@@ -258,11 +266,12 @@ const releaseKeys=()=>{for(const key in keys)keys[key]=false;touch.throttle=touc
 const resetCar=()=>Object.assign(player,W.START,{speed:0,wheelAngle:0});
 function applyTime(){graphics.setTime(menu.state.time);for(const l of headlights.children)if(l.isSpotLight)l.intensity=graphics.lamps>.9?220:0;}
 menu=createMenu({
- settings:{language:['en',['en','ja','es']],graphics:['medium',['potato','low','medium','high']],view:['auto',['auto','near','far']],auto:['on',['on','off']],time:['day',['day','evening','night']]},
+ settings:{language:['en',['en','ja','es']],graphics:['medium',['potato','low','medium','high']],view:['auto',['auto','near','far']],auto:['on',['on','off']],time:['day',['day','evening','night']],sound:['on',['on','off']]},
  onChange(key,value){
   if(key==='graphics'){graphics.setQuality(value);applyTime();}
   if(key==='time')applyTime();
   if(key==='view')graphics.setView(value);
+  if(key==='sound')sound.mute(value==='off');
   updateLanguage();
  },
  onPlay(){releaseKeys();frames=0;frameTime=0;},
@@ -286,6 +295,7 @@ addEventListener('keydown',e=>{
  if(key==='t'){const a=['day','evening','night'];menu.set('time',a[(a.indexOf(menu.state.time)+1)%3]);}
  if(key==='g'){const a=['potato','low','medium','high'];menu.set('graphics',a[(a.indexOf(menu.state.graphics)+1)%4]);}
  if(key==='r')resetCar();
+ if(key==='m')menu.set('sound',menu.state.sound==='on'?'off':'on');
 });
 // Auto optimize: if the frame rate stays low while driving, step the graphics down.
 let frames=0,frameTime=0,noticeTimer,shortFrames=0,shortTime=0;
@@ -306,9 +316,12 @@ addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
 addEventListener('blur',releaseKeys);
 graphics.setQuality(menu.state.graphics);graphics.setView(menu.state.view);applyTime();updateLanguage();menu.draw();
 if(loader.classList.contains('hide'))menu.enable();
+sound.mute(menu.state.sound==='off');
 
 // ---------- Loop ----------
 const clock=new THREE.Clock();
+// Suspension and camera state.
+let camYaw=player.heading,camSwing=0,steerView=0,lastHeading=player.heading,lastSpeed=0,roll=0,dive=0,shake=0,spin=0;
 function animate(){requestAnimationFrame(animate);const seconds=clock.getDelta(),dt=Math.min(seconds,.04);watchFrameRate(seconds);
  if(!menu.open)W.stepTrain(train,dt);
  japan.update(train,clock.elapsedTime,dt);
@@ -325,23 +338,49 @@ function animate(){requestAnimationFrame(animate);const seconds=clock.getDelta()
   steer:Math.max(-1,Math.min(1,(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0)+touch.steer))
  };
  if(!menu.open)W.stepCar(player,input,dt,[...states.slice(1),...carriages]);
+ const hit=menu.open?0:player.impact||0;
+ if(hit>2){sound.crash(hit);shake=Math.min(1,hit/18);}
+ const ease=rate=>1-Math.exp(-rate*dt);
+ steerView+=((menu.open?0:input.steer)-steerView)*ease(7);
+ const turn=Math.atan2(Math.sin(player.heading-lastHeading),Math.cos(player.heading-lastHeading));lastHeading=player.heading;
+ const yawRate=Math.abs(turn)<.5&&dt>0?turn/dt:0,accel=dt>0?(player.speed-lastSpeed)/dt:0;lastSpeed=player.speed;
+ // The rear (driven) wheels spin up on a hard launch.
+ spin=!menu.open&&input.throttle&&!input.brake&&player.speed>=0&&player.speed<8?8-player.speed:0;
+ const slip=Math.max(spin/14,Math.abs(yawRate*player.speed)/22-.35,input.brake&&player.speed>12?.5:0);
+ sound.update({speed:player.speed,throttle:!!input.throttle,slip,quiet:menu.open||document.hidden});
  const sin=Math.sin(player.heading),cos=Math.cos(player.heading);
  // The car sits on the terrain and tilts with it.
  const ground=(x,z)=>W.heightAt(x,z);
  const front=ground(player.x-sin*1.4,player.z-cos*1.4),back=ground(player.x+sin*1.4,player.z+cos*1.4);
  const left=ground(player.x-cos*.8,player.z+sin*.8),right=ground(player.x+cos*.8,player.z-sin*.8);
  const y=(front+back)/2,pitch=Math.atan2(front-back,2.8);
- car.position.set(player.x,y+.05,player.z);car.rotation.set(pitch,player.heading,Math.atan2(right-left,1.6));
- turnWheels(playerWheels,playerScale,1,menu.open?0:player.speed,player.wheelAngle,dt);
+ car.position.set(player.x,y+.04,player.z);car.rotation.set(pitch,player.heading,Math.atan2(right-left,1.6));
+ // Front wheels show the steering clearly, even when the real angle is small at speed.
+ turnWheels(playerWheels.filter(w=>!w.driven),playerScale,1,menu.open?0:player.speed,steerView*.5,dt);
+ turnWheels(playerWheels.filter(w=>w.driven),playerScale,1,menu.open?0:player.speed+spin,0,dt);
+ shake*=Math.exp(-5*dt);
+ if(chassis){
+  roll+=(THREE.MathUtils.clamp(yawRate*player.speed*.005,-.075,.075)-roll)*ease(6);
+  dive+=(THREE.MathUtils.clamp(-accel*.0028,-.035,.055)-dive)*ease(6);
+  const rough=W.distanceToRoad(player.x,player.z)>W.ROAD_HALF?.035:.007;
+  const bump=Math.sin(clock.elapsedTime*23)*rough*Math.min(1,Math.abs(player.speed)/10);
+  chassis.rotation.set(dive+Math.sin(clock.elapsedTime*40)*shake*.05,0,roll);
+  chassis.position.y=chassis.userData.rest+bump/playerScale;
+ }
  if(menu.open){
   // Home screen: a slow circle around the car.
   const a=player.heading+2.4+clock.elapsedTime*.08;
   camera.position.set(player.x+Math.sin(a)*9,y+2.6,player.z+Math.cos(a)*9);camera.lookAt(player.x,y+1,player.z);
  }else if(cameraMode===0){
-  // Locked chase camera: always the same distance behind the car.
-  const cx=player.x+sin*8.5,cz=player.z+cos*8.5;
-  camera.position.set(cx,Math.max(y+3.8+(back-y)*.8,W.heightAt(cx,cz)+1.6),cz);
-  camera.lookAt(player.x-sin*4,y+1+(front-y)*.8,player.z-cos*4);
+  // Chase camera: fixed distance, but it trails the car in turns so the front tyres show.
+  let behind=Math.atan2(Math.sin(player.heading-camYaw),Math.cos(player.heading-camYaw));
+  if(Math.abs(behind)>1.5)behind=0,camYaw=player.heading;       // reset or teleport
+  camYaw+=behind*ease(4.5);
+  camSwing+=(steerView*.38-camSwing)*ease(3.5);
+  const a=camYaw+camSwing,s=Math.sin(a),c=Math.cos(a);
+  const cx=player.x+s*7.8,cz=player.z+c*7.8,jolt=()=>(Math.random()-.5)*shake*.7;
+  camera.position.set(cx+jolt(),Math.max(y+3.1+(back-y)*.8,W.heightAt(cx,cz)+1.6)+jolt(),cz+jolt());
+  camera.lookAt(player.x-s*3,y+.9+(front-y)*.8,player.z-c*3);
  }else{camera.position.set(player.x,y+1.4,player.z);camera.rotation.set(pitch,player.heading,0,'YXZ');}
  text('#speed',String(Math.round(Math.abs(player.speed)*3.6)).padStart(3,'0'));
  text('#gear',player.speed<-.3?'R':player.speed>.3?'D':'N');
