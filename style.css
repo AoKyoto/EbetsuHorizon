@@ -58,3 +58,6 @@
   #mobileControls button{outline:none}
 }
 @media (pointer:fine) and (min-width:701px){#mobileControls{display:none!important}}
+
+/* Touch-capable devices use the virtual driving controls even on larger screens. */
+.touch-device #mobileControls{display:flex!important}
