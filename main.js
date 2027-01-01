@@ -6,6 +6,7 @@ import { createGraphics } from './graphics.js';
 import { buildJapan } from './japan.js';
 import { createMenu, areaAt } from './menu.js';
 import { createSound } from './sound.js';
+import { createGarage, CAR_NAMES, COLORS } from './cars.js';
 
 const mount=document.querySelector('#game');
 const scene=new THREE.Scene();
@@ -117,22 +118,11 @@ const headlights=new THREE.Group();
 for(const x of [-.65,.65]){
  const lamp=new THREE.SpotLight(0xfff2d6,0,70,.48,.6,1.2);lamp.position.set(x,.75,-2.1);lamp.target.position.set(x,-.2,-20);headlights.add(lamp,lamp.target);
 }
-// Player: Honda Integra DC2. The source model faces +Z, so it is turned around.
-const car=new THREE.Group();car.rotation.order='YXZ';car.add(boxCar(0xe8e8e4),headlights);scene.add(car);
-let playerWheels=[],playerScale=1,chassis=null;
+// The player's car comes from the garage; a plain box stands in while a model loads.
+const car=new THREE.Group();car.rotation.order='YXZ';scene.add(car);
+const standIn=boxCar(0xe8e8e4);car.add(standIn,headlights);
 const sound=createSound();
-gltfLoader.load('./honda_integra_dc2_type-r_1995.glb',(gltf)=>{
- const model=gltf.scene;
- playerWheels=rigWheels(model,/rubber|wheel_metal|brake_disc/i,1);
- // Everything except the wheels goes on a chassis that can lean and bounce over them.
- const pivots=new Set(playerWheels.map(w=>w.pivot)),centre=new THREE.Vector3();
- for(const p of pivots)centre.addScaledVector(p.position,1/pivots.size);
- chassis=new THREE.Group();chassis.position.copy(centre);
- for(const child of [...model.children])if(!pivots.has(child)){child.position.sub(centre);chassis.add(child);}
- model.add(chassis);chassis.userData.rest=centre.y;
- const holder=fit(model,4.5);holder.rotation.y=Math.PI;playerScale=holder.scale.x;
- clearcoat(holder);dress(holder);car.clear();car.add(holder);car.add(headlights);
-},undefined,(error)=>console.error('Could not load the Integra GLB:',error));
+const garage=createGarage(car,gltfLoader,{fit,dress,clearcoat,rigWheels});
 
 // Japanese patrol car markings: a flashing red roof bar and police lettering on the doors.
 const policeLamps=[0,1].map(()=>new THREE.MeshBasicMaterial({color:0xff1808}));
@@ -290,12 +280,17 @@ const releaseKeys=()=>{for(const key in keys)keys[key]=false;touch.throttle=touc
 const resetCar=()=>Object.assign(player,W.START,{speed:0,wheelAngle:0,slip:0});
 function applyTime(){graphics.setTime(menu.state.time);for(const l of headlights.children)if(l.isSpotLight)l.intensity=graphics.lamps>.9?220:0;}
 menu=createMenu({
- settings:{language:['en',['en','ja','es']],graphics:['medium',['potato','low','medium','high']],view:['auto',['auto','near','far']],auto:['on',['on','off']],time:['day',['day','evening','night']],sound:['on',['on','off']]},
+ settings:{language:['en',['en','ja','es']],graphics:['medium',['potato','low','medium','high']],view:['auto',['auto','near','far']],auto:['on',['on','off']],time:['day',['day','evening','night']],sound:['on',['on','off']],
+  car:['integra',Object.keys(CAR_NAMES)],paint:['factory',['factory',...Object.keys(COLORS).filter(c=>c!=='gold')]],
+  rims:['factory',['factory','silver','black','gold','white','red']],wing:['off',['off','on']],glow:['off',['off','blue','pink','green','purple','red','yellow']]},
+ garageKeys:['car','paint','rims','wing','glow'],names:CAR_NAMES,
  onChange(key,value){
   if(key==='graphics'){graphics.setQuality(value);applyTime();}
   if(key==='time')applyTime();
   if(key==='view')graphics.setView(value);
   if(key==='sound')sound.mute(value==='off');
+  if(key==='car')garage.select(value);
+  if(['paint','rims','wing','glow'].includes(key))garage.style({[key]:value});
   updateLanguage();
  },
  onPlay(){releaseKeys();frames=0;frameTime=0;},
@@ -303,7 +298,7 @@ menu=createMenu({
 });
 function updateLanguage(){
  const t=menu.text;
- text('#locationSub','INTEGRA TYPE R');
+ text('#locationSub',CAR_NAMES[menu.state.car].toUpperCase());
  text('#brandName',t.title);
  text('#brandSub',menu.state.language==='ja'?'EBETSU HORIZON':'江別ホライズン');
  text('#helpText',t.help);
@@ -341,6 +336,7 @@ addEventListener('blur',releaseKeys);
 graphics.setQuality(menu.state.graphics);graphics.setView(menu.state.view);applyTime();updateLanguage();menu.draw();
 if(loader.classList.contains('hide'))menu.enable();
 sound.mute(menu.state.sound==='off');
+garage.style(menu.state);garage.select(menu.state.car);
 
 // ---------- Loop ----------
 const clock=new THREE.Clock();
@@ -382,16 +378,16 @@ function animate(){requestAnimationFrame(animate);const seconds=clock.getDelta()
  const y=(front+back)/2,pitch=Math.atan2(front-back,2.8);
  car.position.set(player.x,y+.04,player.z);car.rotation.set(pitch,player.heading,Math.atan2(right-left,1.6));
  // Front wheels show the steering clearly, even when the real angle is small at speed.
- turnWheels(playerWheels.filter(w=>!w.driven),playerScale,1,menu.open?0:player.speed,steerView*.5,dt);
- turnWheels(playerWheels.filter(w=>w.driven),playerScale,1,menu.open?0:input.handbrake?0:player.speed+spin,0,dt);
+ standIn.visible=!garage.ready;
+ turnWheels(garage.wheels.filter(w=>!w.driven),garage.scale,garage.frontSign,menu.open?0:player.speed,steerView*.5,dt);
+ turnWheels(garage.wheels.filter(w=>w.driven),garage.scale,garage.frontSign,menu.open?0:input.handbrake?0:player.speed+spin,0,dt);
  shake*=Math.exp(-5*dt);
- if(chassis){
+ {
   roll+=(THREE.MathUtils.clamp(yawRate*player.speed*.005,-.075,.075)-roll)*ease(6);
   dive+=(THREE.MathUtils.clamp(-accel*.0028,-.035,.055)-dive)*ease(6);
   const rough=W.distanceToRoad(player.x,player.z)>W.ROAD_HALF?.035:.007;
   const bump=Math.sin(clock.elapsedTime*23)*rough*Math.min(1,Math.abs(player.speed)/10);
-  chassis.rotation.set(dive+Math.sin(clock.elapsedTime*40)*shake*.05,0,roll);
-  chassis.position.y=chassis.userData.rest+bump/playerScale;
+  garage.lean(dive+Math.sin(clock.elapsedTime*40)*shake*.05,roll,bump);
  }
  if(menu.open){
   // Home screen: a slow circle around the car.

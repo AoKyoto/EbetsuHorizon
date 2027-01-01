@@ -23,6 +23,8 @@ A browser-based 3D driving experience set in a stylized Hokkaido / Jozankei area
 | C | Toggle camera |
 | T | Cycle time of day |
 | G | Cycle graphics quality |
+
+Garage (in the menu): Integra Type R, Silvia S13, Corolla AE86, Horizon GT, with paint, rims, rear wing and underglow.
 | R | Reset car |
 | Esc | Menu |
 | M | Sound on / off |

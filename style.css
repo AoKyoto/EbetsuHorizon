@@ -105,3 +105,5 @@ body.in-menu .camera-label{display:none}
 .touch-device #mobileControls{display:flex!important}
 
 body.in-menu #mobileControls,body.in-menu #deviceIndicator{display:none!important}
+
+.menu-card{max-height:100vh;overflow-y:auto}
