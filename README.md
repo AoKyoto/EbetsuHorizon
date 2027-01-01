@@ -6,8 +6,8 @@ A browser-based 3D driving experience set in a stylized Hokkaido / Jozankei area
 
 ## Features
 - Drive a Honda Integra DC2 Type R on Hokkaido-inspired roads
-- Two mountain passes, two cities, a small highway, rice fields, sea, forest and cherry mountain landmark
-- Temples, shrines, churches, a government hall, shops, vending machines, a railway with level crossings
+- Two mountain passes, two cities, a small highway, rice fields, sea and forest
+- Temples, shrines, churches, a government hall, shops, vending machines, a railway with a passing train and level crossings
 - Loading screen, title screen and options (graphics, view distance, auto optimize)
 - Day / dusk / night cycle + quality presets
 - UI in English / 日本語 / Español

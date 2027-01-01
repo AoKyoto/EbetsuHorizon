@@ -207,13 +207,6 @@ gltfLoader.load('./vending_machine2k_retro-futuristic.glb',(gltf)=>{
  const spot=W.VENDING[0],holder=fit(gltf.scene,2.5);holder.position.set(spot.x,W.heightAt(spot.x,spot.z),spot.z);holder.rotation.y=spot.yaw;dress(holder);scene.add(holder);
 },undefined,error=>console.warn('Vending machine unavailable:',error));
 
-// ---------- Cherry Mountain (landmark near the northern pass) ----------
-gltfLoader.load('./cherry_mountain_-_super_drift_3d.glb',(gltf)=>{
- const holder=fit(gltf.scene,180);
- holder.position.set(-40,W.heightAt(-40,-480)-2,-480);holder.rotation.y=Math.PI*.15;
- dress(holder,.9);scene.add(holder);
-},undefined,error=>console.warn('Cherry mountain unavailable:',error));
-
 // ---------- Minimap ----------
 const map=document.createElement('canvas');map.width=map.height=180;
 map.id='map';map.style.cssText='position:fixed;right:18px;top:118px;width:150px;height:150px;border-radius:10px;background:#0b1a22b0;pointer-events:none';

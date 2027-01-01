@@ -472,10 +472,10 @@ export function stepCar(car, input, dt, others = []) {
 }
 
 // ---------- Train ----------
-// A little two-car train runs north to south and comes round again.
-export const TRAIN = { z: -750, speed: 16, length: 30 };
-export function stepTrain(train, dt) { train.z += train.speed * dt; if (train.z > 750) train.z = -750; }
-export const trainCircles = train => Array.from({ length: 16 }, (_, i) => ({ x: RAIL_X, z: train.z - TRAIN.length / 2 + i * 2, isTrain: true, heading: 0 }));
+// A four-car train runs north to south and comes round again about once a minute.
+export const TRAIN = { z: -250, speed: 18, length: 62 };
+export function stepTrain(train, dt) { train.z += train.speed * dt; if (train.z > 520) train.z = -520; }
+export const trainCircles = train => Array.from({ length: TRAIN.length / 2 + 1 }, (_, i) => ({ x: RAIL_X, z: train.z - TRAIN.length / 2 + i * 2, isTrain: true, heading: 0 }));
 
 // ---------- Traffic ----------
 // A closed route, offset into the left lane. Points are [x, z, isSharpCorner].

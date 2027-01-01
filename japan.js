@@ -382,7 +382,7 @@ export function buildJapan(scene, env) {
   // ---------- Moving parts: the train and the level-crossing barriers ----------
   const train = new THREE.Group(); scene.add(train);
   const livery = m(0xf1e6c8, { roughness: .35, metalness: .25 }), trim = m(0x2f7a52, { roughness: .4 });
-  for (const offset of [-7.7, 7.7]) {
+  for (const offset of [-23.4, -7.8, 7.8, 23.4]) {
     const car = group(0, offset, 0, 0, train);
     box(car, livery, 0, 2.15, 0, 2.7, 2.5, 14.4);
     box(car, trim, 0, 1.35, 0, 2.76, .55, 14.44);
