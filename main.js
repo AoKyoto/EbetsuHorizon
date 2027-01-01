@@ -134,13 +134,32 @@ gltfLoader.load('./honda_integra_dc2_type-r_1995.glb',(gltf)=>{
  clearcoat(holder);dress(holder);car.clear();car.add(holder);car.add(headlights);
 },undefined,(error)=>console.error('Could not load the Integra GLB:',error));
 
+// Japanese patrol car markings: a flashing red roof bar and police lettering on the doors.
+const policeLamps=[0,1].map(()=>new THREE.MeshBasicMaterial({color:0xff1808}));
+const policeSign=(()=>{
+ const c=document.createElement('canvas');c.width=512;c.height=128;const g=c.getContext('2d');
+ g.fillStyle='#f4f4ef';g.fillRect(0,0,512,128);g.fillStyle='#111';g.textAlign='center';g.textBaseline='middle';
+ g.font='900 54px "Noto Serif JP",serif';g.fillText('北海道警察',256,42);g.font='900 44px Merriweather,serif';g.fillText('POLICE',256,98);
+ const map=new THREE.CanvasTexture(c);map.colorSpace=THREE.SRGBColorSpace;
+ return new THREE.MeshStandardMaterial({map,roughness:.5});
+})();
+function addPoliceKit(view){
+ const bar=new THREE.Group();bar.position.y=1.8;view.add(bar);
+ const base=new THREE.Mesh(unitBox,mat(0x15171a));base.scale.set(1.35,.08,.42);bar.add(base);
+ policeLamps.forEach((material,k)=>{const lamp=new THREE.Mesh(unitBox,material);lamp.scale.set(.55,.2,.36);lamp.position.set(k?.36:-.36,.13,0);bar.add(lamp);});
+ const doors=[-1,1].map(side=>{const door=new THREE.Mesh(new THREE.PlaneGeometry(1.5,.38),policeSign);door.position.set(side*1,.72,.1);door.rotation.y=side*Math.PI/2;view.add(door);return door;});
+ view.userData.kit={bar,doors};
+}
+
 // Traffic follows fixed loops in the left lane, waits for cars ahead and stops for the train.
 const trafficFiles=['./toon_japan__nissan_silvia_s13.glb','./toon_japan__toyota_corolla_ae86.glb','./japanese_police_car_low_poly.glb'];
 const traffic=[];
-for(const [route,count] of [[0,3],[1,4],[2,2],[3,5],[4,2]])for(let k=0;k<count;k++){
+for(const [route,count] of [[0,3],[1,4],[2,2],[3,5],[4,2],[5,3],[6,2]])for(let k=0;k<count;k++){
  const i=traffic.length,state=W.createTraffic(route,11+i%4*1.5,(k+.35)/count);
- const view=new THREE.Group();view.add(boxCar([0x294d77,0xf0f0e8,0x22252a][i%3]));scene.add(view);
- traffic.push({state,view,wheels:[],scale:1,model:i%7===6?2:i%2});
+ const view=new THREE.Group(),body=new THREE.Group();body.add(boxCar([0x294d77,0xf0f0e8,0x22252a][i%3]));view.add(body);view.rotation.order='YXZ';scene.add(view);
+ const model=i%7===6?2:i%2;
+ if(model===2)addPoliceKit(view);
+ traffic.push({state,view,body,wheels:[],scale:1,model});
 }
 trafficFiles.forEach((url,type)=>gltfLoader.load(url,(gltf)=>{
  const model=gltf.scene;
@@ -155,7 +174,12 @@ trafficFiles.forEach((url,type)=>gltfLoader.load(url,(gltf)=>{
  for(const vehicle of traffic.filter(v=>v.model===type)){
   const copy=template.clone(true);
   vehicle.wheels=[];copy.traverse(o=>{if(o.name==='wheel')vehicle.wheels.push({pivot:o,spin:o.children[0],...o.userData})});
-  vehicle.scale=copy.scale.x;vehicle.view.clear();vehicle.view.add(copy);
+  vehicle.scale=copy.scale.x;vehicle.body.clear();vehicle.body.add(copy);
+  if(type===2){
+   // Sit the light bar and door markings on the real model.
+   const size=new THREE.Box3().setFromObject(template).getSize(new THREE.Vector3()),kit=vehicle.view.userData.kit;
+   kit.bar.position.y=size.y+.08;for(const [k,door] of kit.doors.entries())door.position.x=(k?1:-1)*(size.x/2-.02);
+  }
  }
 },undefined,error=>console.warn('Traffic model unavailable:',url,error)));
 const train={...W.TRAIN};
@@ -222,7 +246,7 @@ const touch = { throttle: false, brake: false, steer: 0, pointer: null, centerX:
 const touchHud = document.createElement('div'); touchHud.id = 'mobileControls';
 touchHud.innerHTML = `
   <div class="steering-area"><div class="steering-wheel" id="steeringWheel" role="slider" aria-label="Steering" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><span class="wheel-grip"></span><span class="wheel-hub">EH</span></div><small>STEER</small></div>
-  <div class="pedals"><button class="touch-pedal brake-pedal" id="touchBrake" type="button">BRAKE<br><small>REVERSE</small></button><button class="touch-pedal gas-pedal" id="touchGas" type="button">GAS</button></div>`;
+  <div class="pedals"><button class="touch-pedal drift-pedal" id="touchDrift" type="button">DRIFT</button><button class="touch-pedal brake-pedal" id="touchBrake" type="button">BRAKE<br><small>REVERSE</small></button><button class="touch-pedal gas-pedal" id="touchGas" type="button">GAS</button></div>`;
 document.body.appendChild(touchHud);
 
 // Detect touch-first devices and select the matching control scheme automatically.
@@ -260,10 +284,10 @@ function bindPedal(id, property) {
   el.addEventListener('pointerdown', down); el.addEventListener('pointerup', up);
   el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
 }
-bindPedal('#touchGas', 'throttle'); bindPedal('#touchBrake', 'brake');
+bindPedal('#touchDrift', 'handbrake'); bindPedal('#touchGas', 'throttle'); bindPedal('#touchBrake', 'brake');
 const text=(id,value)=>{const el=document.querySelector(id);if(el.textContent!==value)el.textContent=value};
-const releaseKeys=()=>{for(const key in keys)keys[key]=false;touch.throttle=touch.brake=false;touch.steer=0;};
-const resetCar=()=>Object.assign(player,W.START,{speed:0,wheelAngle:0});
+const releaseKeys=()=>{for(const key in keys)keys[key]=false;touch.throttle=touch.brake=touch.handbrake=false;touch.steer=0;};
+const resetCar=()=>Object.assign(player,W.START,{speed:0,wheelAngle:0,slip:0});
 function applyTime(){graphics.setTime(menu.state.time);for(const l of headlights.children)if(l.isSpotLight)l.intensity=graphics.lamps>.9?220:0;}
 menu=createMenu({
  settings:{language:['en',['en','ja','es']],graphics:['medium',['potato','low','medium','high']],view:['auto',['auto','near','far']],auto:['on',['on','off']],time:['day',['day','evening','night']],sound:['on',['on','off']]},
@@ -330,11 +354,13 @@ function animate(){requestAnimationFrame(animate);const seconds=clock.getDelta()
   const s=vehicle.state;
   if(!menu.open)W.stepTraffic(s,dt,states,train);
   vehicle.view.visible=Math.hypot(s.x-camera.position.x,s.z-camera.position.z)<(menu.state.graphics==='potato'?120:300);
-  vehicle.view.position.set(s.x,W.heightAt(s.x,s.z),s.z);vehicle.view.rotation.y=s.heading;
+  const dx=-Math.sin(s.heading)*1.5,dz=-Math.cos(s.heading)*1.5,nose=W.heightAt(s.x+dx,s.z+dz),tail=W.heightAt(s.x-dx,s.z-dz);
+  vehicle.view.position.set(s.x,(nose+tail)/2+.03,s.z);vehicle.view.rotation.set(Math.atan2(nose-tail,3),s.heading,0);
   if(vehicle.view.visible)turnWheels(vehicle.wheels,vehicle.scale,-1,menu.open?0:s.speed,0,dt);
  }
+ policeLamps.forEach((material,k)=>material.color.set((Math.floor(clock.elapsedTime*5)+k)%2?0xff1808:0x4a0804));
  const input={
-  throttle:keys.w||keys.arrowup||touch.throttle,brake:keys.s||keys.arrowdown||touch.brake,
+  handbrake:keys[' ']||touch.handbrake,throttle:keys.w||keys.arrowup||touch.throttle,brake:keys.s||keys.arrowdown||touch.brake,
   steer:Math.max(-1,Math.min(1,(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0)+touch.steer))
  };
  if(!menu.open)W.stepCar(player,input,dt,[...states.slice(1),...carriages]);
@@ -346,7 +372,7 @@ function animate(){requestAnimationFrame(animate);const seconds=clock.getDelta()
  const yawRate=Math.abs(turn)<.5&&dt>0?turn/dt:0,accel=dt>0?(player.speed-lastSpeed)/dt:0;lastSpeed=player.speed;
  // The rear (driven) wheels spin up on a hard launch.
  spin=!menu.open&&input.throttle&&!input.brake&&player.speed>=0&&player.speed<8?8-player.speed:0;
- const slip=Math.max(spin/14,Math.abs(yawRate*player.speed)/22-.35,input.brake&&player.speed>12?.5:0);
+ const slip=Math.max(Math.abs(player.slip||0)*2.5,input.handbrake&&Math.abs(player.speed)>5?.6:0,spin/14,Math.abs(yawRate*player.speed)/22-.35,input.brake&&player.speed>12?.5:0);
  sound.update({speed:player.speed,throttle:!!input.throttle,slip,quiet:menu.open||document.hidden});
  const sin=Math.sin(player.heading),cos=Math.cos(player.heading);
  // The car sits on the terrain and tilts with it.
@@ -357,7 +383,7 @@ function animate(){requestAnimationFrame(animate);const seconds=clock.getDelta()
  car.position.set(player.x,y+.04,player.z);car.rotation.set(pitch,player.heading,Math.atan2(right-left,1.6));
  // Front wheels show the steering clearly, even when the real angle is small at speed.
  turnWheels(playerWheels.filter(w=>!w.driven),playerScale,1,menu.open?0:player.speed,steerView*.5,dt);
- turnWheels(playerWheels.filter(w=>w.driven),playerScale,1,menu.open?0:player.speed+spin,0,dt);
+ turnWheels(playerWheels.filter(w=>w.driven),playerScale,1,menu.open?0:input.handbrake?0:player.speed+spin,0,dt);
  shake*=Math.exp(-5*dt);
  if(chassis){
   roll+=(THREE.MathUtils.clamp(yawRate*player.speed*.005,-.075,.075)-roll)*ease(6);
@@ -373,7 +399,7 @@ function animate(){requestAnimationFrame(animate);const seconds=clock.getDelta()
   camera.position.set(player.x+Math.sin(a)*9,y+2.6,player.z+Math.cos(a)*9);camera.lookAt(player.x,y+1,player.z);
  }else if(cameraMode===0){
   // Chase camera: fixed distance, but it trails the car in turns so the front tyres show.
-  let behind=Math.atan2(Math.sin(player.heading-camYaw),Math.cos(player.heading-camYaw));
+  let behind=Math.atan2(Math.sin(player.heading-(player.slip||0)*.5-camYaw),Math.cos(player.heading-(player.slip||0)*.5-camYaw));
   if(Math.abs(behind)>1.5)behind=0,camYaw=player.heading;       // reset or teleport
   camYaw+=behind*ease(4.5);
   camSwing+=(steerView*.38-camSwing)*ease(3.5);

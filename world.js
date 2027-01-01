@@ -400,9 +400,10 @@ function pushOut(c, others) {
 export const MAX_SPEED = 35, MAX_REVERSE = 9, WHEELBASE = 2.6;
 
 export function stepCar(car, input, dt, others = []) {
-  const { throttle, brake, steer } = input;   // steer: -1 left, +1 right
+  const { throttle, brake, steer, handbrake } = input;   // steer: -1 left, +1 right
   let v = car.speed;
-  if (throttle && !brake) v += (v < 0 ? 20 : 10 * (1 - Math.max(v, 0) / (MAX_SPEED * 1.15))) * dt;
+  if (handbrake) v -= Math.sign(v) * Math.min(Math.abs(v), (Math.abs(steer) > .1 ? 4 : 12) * dt);
+  else if (throttle && !brake) v += (v < 0 ? 20 : 10 * (1 - Math.max(v, 0) / (MAX_SPEED * 1.15))) * dt;
   else if (brake && !throttle) v -= (v > 0 ? 22 : 7) * dt;
   else v -= Math.sign(v) * Math.min(Math.abs(v), (1.5 + Math.abs(v) * .12) * dt);
   const onRoad = distanceToRoad(car.x, car.z) <= ROAD_HALF + .5;
@@ -412,7 +413,20 @@ export function stepCar(car, input, dt, others = []) {
   // Less front-wheel angle at speed keeps the car controllable.
   const limit = Math.min(.55, Math.atan(WHEELBASE * 11 / Math.max(v * v, 1)));
   car.wheelAngle += (steer * limit - car.wheelAngle) * (1 - Math.exp(-12 * dt));
-  car.heading -= v * Math.tan(car.wheelAngle) / WHEELBASE * dt;
+  let turn = -v * Math.tan(car.wheelAngle) / WHEELBASE * dt;
+  // Drifting: `slip` is the angle between where the car points and where it is travelling.
+  // It only builds after the handbrake, so normal driving keeps full grip.
+  let slip = car.slip || 0;
+  const powered = throttle && !handbrake && Math.abs(slip) > .15 && steer * slip < 0;
+  if (v > 6 && (handbrake || slip)) {
+    turn -= steer * (handbrake ? 1.7 : powered ? .7 : 0) * Math.min(v / 12, 1) * dt;
+    slip = (slip + turn) * Math.exp(-(handbrake ? 1.2 : powered ? 1.4 : 4) * dt);
+    slip = Math.max(-.9, Math.min(.9, slip));
+    v -= Math.min(v, Math.abs(slip) * (powered ? 1.5 : 5) * dt);   // sliding scrubs off speed
+    if (!handbrake && Math.abs(slip) < .03) slip = 0;
+  } else slip = 0;
+  car.heading += turn;
+  car.slip = slip;
   car.speed = v;
   car.impact = 0;   // how hard something was hit during this step, for sound and shake
 
@@ -420,8 +434,8 @@ export function stepCar(car, input, dt, others = []) {
   const steps = Math.max(1, Math.ceil(Math.abs(v) * dt / .4));
   const obstacles = others.flatMap(o => o.isTrain ? [o] : carCircles(o));
   for (let s = 0; s < steps; s++) {
-    car.x -= Math.sin(car.heading) * car.speed * dt / steps;
-    car.z -= Math.cos(car.heading) * car.speed * dt / steps;
+    car.x -= Math.sin(car.heading - car.slip) * car.speed * dt / steps;
+    car.z -= Math.cos(car.heading - car.slip) * car.speed * dt / steps;
     let hit = false;
     for (let pass = 0; pass < 3; pass++) {
       for (const c of carCircles(car)) {
@@ -430,7 +444,7 @@ export function stepCar(car, input, dt, others = []) {
         car.x += px; car.z += pz; hit = true;
         // Lose only the speed that was going into the obstacle, so glancing hits slide.
         const len = Math.hypot(px, pz);
-        const into = -(-Math.sin(car.heading) * px - Math.cos(car.heading) * pz) / len * Math.sign(car.speed);
+        const into = -(-Math.sin(car.heading - car.slip) * px - Math.cos(car.heading - car.slip) * pz) / len * Math.sign(car.speed);
         if (into > 0) car.impact = Math.max(car.impact, into * Math.abs(car.speed));
         if (into > 0) car.speed *= 1 - Math.min(1, into * into);
       }
@@ -467,7 +481,9 @@ export const ROUTES = [
   loop([[240, 240], [240, -240], [-240, -240], [-240, 240]]),
   loop([...thin(CURVES[0].path), [-240, 240]]),                                  // coast road
   loop([...thin(CURVES[3].path), [620, -110], ...thin(CURVES[5].path.slice()).map(p => p), [840, 110], ...thin([...CURVES[4].path].reverse()), [240, 80]]),
-  loop([[620, 0], [620, -110], [840, -110], [840, 0]])
+  loop([[620, 0], [620, -110], [840, -110], [840, 0]]),
+  // The two mountain passes: up one lane, turn around, back down the other.
+  ...[TOUGE, TENGU].map(pass => { const p = thin(pass); return loop([...p, ...p.slice(1, -1).reverse()]); })
 ];
 
 export function createTraffic(route, speed, along = 0) {
@@ -500,7 +516,9 @@ export function stepTraffic(car, dt, others, train) {
   const toRail = RAIL_X - car.x;
   if (train && Math.abs(toRail) > 6 && Math.abs(toRail) < 20 && Math.sign(toRail) === Math.sign(fx) && Math.abs(fx) > .5 &&
       train.z + TRAIN.length / 2 > car.z - 90 && train.z - TRAIN.length / 2 < car.z + 10) blocked = true;
-  const target = blocked ? 0 : dist < 14 && path[car.next][2] ? Math.min(car.cruise, 6) : car.cruise;
+  // Ease off for bends.
+  const bend = Math.abs(Math.atan2(Math.sin(Math.atan2(car.x - tx, car.z - tz) - car.heading), Math.cos(Math.atan2(car.x - tx, car.z - tz) - car.heading)));
+  const target = blocked ? 0 : dist < 14 && path[car.next][2] ? Math.min(car.cruise, 6) : car.route > 4 && bend > .2 ? Math.min(car.cruise, 9) : car.cruise;
   car.speed += Math.max(-30 * dt, Math.min(5 * dt, target - car.speed));
   if (dist < 4.5) { car.next = (car.next + 1) % path.length; [tx, tz] = path[car.next]; dist = Math.hypot(tx - car.x, tz - car.z); }
   const want = Math.atan2(car.x - tx, car.z - tz);
