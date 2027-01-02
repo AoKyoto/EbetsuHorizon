@@ -3,11 +3,12 @@ export const TEXT = {
   en: {
     title: 'EBETSU HORIZON', tagline: 'A drive through Hokkaido', play: 'Play', resume: 'Resume', options: 'Options', back: 'Back', menu: 'Menu',
     language: 'Language', graphics: 'Graphics', view: 'View distance', time: 'Time of day', auto: 'Auto optimize', reset: 'Return to start', sound: 'Sound',
-    tuning: 'Tuning', engine: 'Engine', brakes: 'Brakes', grip: 'Steering grip', drift: 'Drift setup', ride: 'Ride height', police: 'Police chases',
-    stock: 'Stock', sport: 'Sport', race: 'Race', dropped: 'Lowered', slammed: 'Slammed', pursuit: 'POLICE CHASE!', escaped: 'YOU ESCAPED', busted: 'BUSTED',
+    tuning: 'Tuning', engine: 'Engine', brakes: 'Brakes', grip: 'Steering grip', drift: 'Drift setup', ride: 'Ride height',
+    stock: 'Stock', sport: 'Sport', race: 'Race', dropped: 'Lowered', slammed: 'Slammed',
     garage: 'Garage', car: 'Car', paint: 'Paint', rims: 'Rims', wing: 'Rear wing', glow: 'Underglow', factory: 'Factory', red: 'Red', white: 'White', black: 'Black', blue: 'Blue', yellow: 'Yellow', purple: 'Purple', pink: 'Pink', green: 'Green', silver: 'Silver', gold: 'Gold',
     potato: 'Potato (weak PCs)', low: 'Low', medium: 'Medium', high: 'High', near: 'Near', far: 'Far', day: 'Day', evening: 'Dusk', night: 'Night', on: 'On', off: 'Off', autoView: 'Auto',
-    languageName: 'English', chase: 'CHASE CAMERA', cockpit: 'COCKPIT CAMERA', loading: 'Loading', start: 'Press any key or tap to start',
+    languageName: 'English',
+    multiplayer: 'Multiplayer', host: 'Host a game', join: 'Join', enterCode: 'Friend’s code', connecting: 'Connecting…', cancel: 'Cancel', share: 'Send this code to your friends', joined: 'You are in room', players: 'Players', you: 'You are', copy: 'Copy code', leaveRoom: 'Leave room', room: 'ROOM', mpHelp: 'Drive together, up to 5 players.', notfound: 'No room with that code.', full: 'That room is full.', lost: 'The connection to the host ended.', failed: 'Could not connect. Check your internet or try another network.', chase: 'CHASE CAMERA', cockpit: 'COCKPIT CAMERA', loading: 'Loading', start: 'Press any key or tap to start',
     help: 'W / ↑ Accelerate　S / ↓ Brake · Reverse　A D / ← → Steer　C Camera　R Reset　M Sound　Space Handbrake / drift　Q E Indicators　H Hazards　Esc Menu',
     lowered: 'Graphics lowered to keep the game smooth',
     areas: { city: 'ODORI, SAPPORO', pass: 'YUKIMINE PASS', coast: 'ISHIKARI COAST ROAD', temple: 'TEMPLE QUARTER', shrine: 'SHRINE QUARTER', road: 'HOKKAIDO',
@@ -16,11 +17,12 @@ export const TEXT = {
   ja: {
     title: '江別ホライズン', tagline: '北海道をめぐるドライブ', play: 'スタート', resume: 'ゲームに戻る', options: '設定', back: '戻る', menu: 'メニュー',
     language: '言語', graphics: '画質', view: '描画距離', time: '時間帯', auto: '自動最適化', reset: 'スタート地点に戻る', sound: 'サウンド',
-    tuning: 'チューニング', engine: 'エンジン', brakes: 'ブレーキ', grip: 'グリップ', drift: 'ドリフト仕様', ride: '車高', police: 'パトカー追跡',
-    stock: 'ノーマル', sport: 'スポーツ', race: 'レース', dropped: 'ローダウン', slammed: 'ベタ車高', pursuit: 'パトカーに追われている！', escaped: '逃げ切った！', busted: '検挙！',
+    tuning: 'チューニング', engine: 'エンジン', brakes: 'ブレーキ', grip: 'グリップ', drift: 'ドリフト仕様', ride: '車高',
+    stock: 'ノーマル', sport: 'スポーツ', race: 'レース', dropped: 'ローダウン', slammed: 'ベタ車高',
     garage: 'ガレージ', car: '車種', paint: 'ボディカラー', rims: 'ホイール', wing: 'リアウイング', glow: 'アンダーライト', factory: '純正', red: '赤', white: '白', black: '黒', blue: '青', yellow: '黄', purple: '紫', pink: 'ピンク', green: '緑', silver: '銀', gold: '金',
     potato: '超軽量', low: '低', medium: '中', high: '高', near: '近い', far: '遠い', day: '昼', evening: '夕方', night: '夜', on: 'オン', off: 'オフ', autoView: '自動',
-    languageName: '日本語', chase: '追従視点', cockpit: '運転席視点', loading: '読み込み中', start: 'キーを押すかタップして開始',
+    languageName: '日本語',
+    multiplayer: 'マルチプレイ', host: '部屋を作る', join: '参加する', enterCode: '友だちのコード', connecting: '接続中…', cancel: 'キャンセル', share: 'このコードを友だちに送ってください', joined: '参加中の部屋', players: '人数', you: 'あなたは', copy: 'コードをコピー', leaveRoom: '退出する', room: '部屋', mpHelp: '最大5人で一緒にドライブ。', notfound: 'そのコードの部屋はありません。', full: 'その部屋は満員です。', lost: 'ホストとの接続が切れました。', failed: '接続できません。回線を確認するか、別のネットワークでお試しください。', chase: '追従視点', cockpit: '運転席視点', loading: '読み込み中', start: 'キーを押すかタップして開始',
     help: 'W / ↑ アクセル　S / ↓ ブレーキ・バック　A D / ← → ハンドル　C 視点切替　R 位置リセット　M サウンド　スペース サイドブレーキ　Q E ウインカー　H ハザード　Esc メニュー',
     lowered: '快適に遊べるように画質を下げました',
     areas: { city: '札幌・大通', pass: '雪峰峠', coast: '石狩海岸通り', temple: '寺町エリア', shrine: '神社エリア', road: '北海道',
@@ -29,11 +31,12 @@ export const TEXT = {
   es: {
     title: 'EBETSU HORIZON', tagline: 'Un paseo en coche por Hokkaido', play: 'Jugar', resume: 'Continuar', options: 'Opciones', back: 'Volver', menu: 'Menú',
     language: 'Idioma', graphics: 'Gráficos', view: 'Distancia de visión', time: 'Hora del día', auto: 'Optimización automática', reset: 'Volver al inicio', sound: 'Sonido',
-    tuning: 'Preparación', engine: 'Motor', brakes: 'Frenos', grip: 'Agarre', drift: 'Ajuste de derrape', ride: 'Altura', police: 'Persecuciones',
-    stock: 'De serie', sport: 'Deportivo', race: 'Competición', dropped: 'Rebajado', slammed: 'Al suelo', pursuit: '¡TE PERSIGUE LA POLICÍA!', escaped: 'HAS ESCAPADO', busted: 'TE HAN PILLADO',
+    tuning: 'Preparación', engine: 'Motor', brakes: 'Frenos', grip: 'Agarre', drift: 'Ajuste de derrape', ride: 'Altura',
+    stock: 'De serie', sport: 'Deportivo', race: 'Competición', dropped: 'Rebajado', slammed: 'Al suelo',
     garage: 'Garaje', car: 'Coche', paint: 'Pintura', rims: 'Llantas', wing: 'Alerón', glow: 'Luz inferior', factory: 'De fábrica', red: 'Rojo', white: 'Blanco', black: 'Negro', blue: 'Azul', yellow: 'Amarillo', purple: 'Morado', pink: 'Rosa', green: 'Verde', silver: 'Plata', gold: 'Oro',
     potato: 'Mínimos', low: 'Bajos', medium: 'Medios', high: 'Altos', near: 'Corta', far: 'Larga', day: 'Día', evening: 'Atardecer', night: 'Noche', on: 'Sí', off: 'No', autoView: 'Automática',
-    languageName: 'Español', chase: 'CÁMARA DE SEGUIMIENTO', cockpit: 'CÁMARA INTERIOR', loading: 'Cargando', start: 'Pulsa una tecla o toca para empezar',
+    languageName: 'Español',
+    multiplayer: 'Multijugador', host: 'Crear partida', join: 'Unirse', enterCode: 'Código de tu amigo', connecting: 'Conectando…', cancel: 'Cancelar', share: 'Envía este código a tus amigos', joined: 'Estás en la sala', players: 'Jugadores', you: 'Eres', copy: 'Copiar código', leaveRoom: 'Salir de la sala', room: 'SALA', mpHelp: 'Conducid juntos, hasta 5 jugadores.', notfound: 'No hay ninguna sala con ese código.', full: 'Esa sala está llena.', lost: 'Se perdió la conexión con el anfitrión.', failed: 'No se pudo conectar. Revisa tu internet o prueba otra red.', chase: 'CÁMARA DE SEGUIMIENTO', cockpit: 'CÁMARA INTERIOR', loading: 'Cargando', start: 'Pulsa una tecla o toca para empezar',
     help: 'W / ↑ Acelerar　S / ↓ Frenar · Marcha atrás　A D / ← → Girar　C Cámara　R Reiniciar　M Sonido　Espacio Freno de mano　Q E Intermitentes　H Emergencia　Esc Menú',
     lowered: 'Gráficos reducidos para que el juego vaya fluido',
     areas: { city: 'ODORI, SAPPORO', pass: 'PUERTO YUKIMINE', coast: 'CARRETERA COSTERA DE ISHIKARI', temple: 'BARRIO DE LOS TEMPLOS', shrine: 'BARRIO DEL SANTUARIO', road: 'HOKKAIDO',
@@ -53,7 +56,7 @@ export function areaAt(x, z) {
 }
 
 // settings: { key: [value, allowed values] }. onChange(key, value) applies them.
-export function createMenu({ settings, pages = {}, names = {}, onChange, onPlay, onReset }) {
+export function createMenu({ settings, pages = {}, names = {}, panels = {}, onChange, onPlay, onReset }) {
   const load = key => { try { return localStorage.getItem('nr-' + key); } catch { return null; } };
   const save = (key, value) => { try { localStorage.setItem('nr-' + key, value); } catch {} };
   const state = {};
@@ -101,8 +104,12 @@ export function createMenu({ settings, pages = {}, names = {}, onChange, onPlay,
     if (page === 'home') {
       add(started ? t.resume : t.play, () => show(false), 'primary', 'play');
       for (const name of Object.keys(pages)) add(t[name], () => { page = name; draw(); }, '', name);
+      for (const name of Object.keys(panels)) add(t[name], () => { page = name; draw(); }, '', name);
       add(t.options, () => { page = 'options'; draw(); }, '', 'options');
       if (started) add(t.reset, () => { onReset(); show(false); }, '', 'reset');
+    } else if (panels[page]) {
+      panels[page]({ card, add, t });
+      add(t.back, () => { page = 'home'; draw(); }, '', 'back');
     } else {
       for (const [key, [, allowed]] of Object.entries(settings)) {
         if (pages[page] ? !pages[page].includes(key) : Object.values(pages).some(list => list.includes(key))) continue;

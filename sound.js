@@ -1,6 +1,6 @@
 // Car noises made in the browser with Web Audio, so there are no sound files to download.
 export function createSound() {
-  let ctx = null, sirenTone, sirenGain, master, engine, engineGain, filter, squeal, wind, noise, muted = false, lastCrash = 0, gear = 0;
+  let ctx = null, master, engine, engineGain, filter, squeal, wind, noise, muted = false, lastCrash = 0, gear = 0;
 
   const loop = (type, frequency, q) => {
     const source = ctx.createBufferSource(); source.buffer = noise; source.loop = true;
@@ -28,9 +28,6 @@ export function createSound() {
         osc.connect(gain).connect(filter); osc.start();
         return { osc, ratio };
       });
-      sirenTone = ctx.createOscillator(); sirenTone.type = 'triangle';
-      sirenGain = ctx.createGain(); sirenGain.gain.value = 0;
-      sirenTone.connect(sirenGain).connect(master); sirenTone.start();
       squeal = loop('bandpass', 1900, 9);
       wind = loop('lowpass', 700, .5);
     }
@@ -38,12 +35,9 @@ export function createSound() {
   }
   for (const type of ['pointerdown', 'keydown', 'touchend']) addEventListener(type, unlock);
 
-  function update({ speed, throttle, slip, quiet, siren }) {
+  function update({ speed, throttle, slip, quiet }) {
     if (!ctx) return;
     const now = ctx.currentTime, v = Math.abs(speed);
-    // The two-note wail of a Japanese patrol car.
-    sirenTone.frequency.setTargetAtTime(Math.floor(now / .65) % 2 ? 770 : 960, now, .04);
-    sirenGain.gain.setTargetAtTime(siren ? .14 : 0, now, .1);
     master.gain.setTargetAtTime(muted || quiet ? 0 : .8, now, .05);
     // Five gears: the revs climb, then drop at each shift.
     const tops = [9, 15, 21, 28, 40];

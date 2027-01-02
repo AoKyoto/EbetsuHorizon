@@ -108,7 +108,11 @@ body.in-menu #mobileControls,body.in-menu #deviceIndicator{display:none!importan
 
 .menu-card{max-height:100vh;overflow-y:auto}
 
-#chase{position:fixed;left:50%;top:88px;transform:translateX(-50%);z-index:8;padding:10px 22px;border-radius:4px;color:#fff;font-weight:900;font-size:clamp(15px,2.4vw,24px);letter-spacing:3px;white-space:nowrap;pointer-events:none;background:#b3121ddd}
-#chase[hidden]{display:none}#chase.chase{animation:siren .65s steps(1) infinite}#chase.escaped{background:#1d7a4ddd}#chase.busted{background:#14232cee}
-@keyframes siren{50%{background:#5c0a10dd}}
-body.in-menu #chase{display:none}
+.menu-note{margin:0!important}.menu-error{margin:0!important;color:#ff9d8f!important;font-weight:700}
+.menu-code{font:700 18px var(--font);letter-spacing:4px;text-transform:uppercase;color:#fff;background:#0b1620cc;border:1px solid #ffffff88;border-radius:4px;padding:12px 18px;width:100%}
+.menu-code::placeholder{font-size:12px;letter-spacing:1px;text-transform:none;color:#cdd9e0}
+.room-code{font-size:44px;font-weight:900;letter-spacing:10px;text-align:center;background:#ffffff14;border:2px dashed #ffffff88;border-radius:6px;padding:10px 0 10px 10px;user-select:all;-webkit-user-select:all}
+#room{position:fixed;left:50%;top:58px;transform:translateX(-50%);z-index:4;white-space:nowrap;padding:6px 12px;border-radius:3px;background:#14232ccc;color:#fff;font-size:11px;font-weight:700;letter-spacing:2px;pointer-events:none}
+#room[hidden]{display:none}
+body.in-menu #room{display:none}
+@media(max-width:600px){#room{top:112px;font-size:9px}}
