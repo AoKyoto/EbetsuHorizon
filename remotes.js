@@ -35,7 +35,7 @@ export function createRemotes(scene, helpers, turnWheels) {
   return {
     cars,
     // players comes from net.js. Returns nothing; read `states` for collisions and the minimap.
-    update(players, dt, elapsed, night, camera) {
+    update(players, dt, elapsed, camera) {
       for (const [id, car] of cars) if (!players.has(id)) { scene.remove(car.view); cars.delete(id); }
       for (const [id, { state }] of players) {
         if (!state) continue;
@@ -64,7 +64,7 @@ export function createRemotes(scene, helpers, turnWheels) {
         car.view.rotation.set(Math.atan2(nose - tail, 2.8), s.heading, 0);
         car.tag.visible = car.view.position.distanceTo(camera.position) > 14;   // up close it would block the view
         const g = car.garage;
-        g.lights(state.signal, night, elapsed, dt);
+        g.lights(state.signal, elapsed);
         turnWheels(g.wheels.filter(w => !w.driven), g.scale, g.frontSign, s.speed, state.steer * .62, dt);
         turnWheels(g.wheels.filter(w => w.driven), g.scale, g.frontSign, s.speed, 0, dt);
       }

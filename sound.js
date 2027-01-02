@@ -119,13 +119,13 @@ export function createSound() {
     if (!ctx) return;
     const now = ctx.currentTime, v = Math.abs(speed);
     master.gain.setTargetAtTime(muted || quiet ? 0 : .8, now, .05);
-    // Five gears: the revs climb, then drop at each shift.
-    const tops = [9, 15, 21, 28, 40];
-    while (gear < 4 && v > tops[gear]) gear++;
+    // Seven gears: the revs climb, then drop at each shift.
+    const tops = [9, 15, 21, 28, 40, 55, 72];
+    while (gear < tops.length - 1 && v > tops[gear]) gear++;
     while (gear > 0 && v < tops[gear - 1] - 1.5) gear--;
     const low = gear ? tops[gear - 1] * .55 : 0;
     const rpm = Math.min(1, Math.max(0, (v - low) / (tops[gear] - low)));
-    const pitch = 42 + rpm * 105 + gear * 6 + (throttle && v < 3 ? 35 : 0);
+    const pitch = 42 + rpm * 105 + gear * 4 + (throttle && v < 3 ? 35 : 0);
     for (const { osc, ratio } of engine) osc.frequency.setTargetAtTime(pitch * ratio, now, .06);
     filter.frequency.setTargetAtTime(350 + rpm * 900 + (throttle ? 900 : 0), now, .08);
     engineGain.gain.setTargetAtTime(throttle ? .2 : .11, now, .08);

@@ -1,16 +1,46 @@
 // The player's garage: four cars, and paint, rim, wing and underglow choices.
 import * as THREE from 'three';
-import { createBlinkers, createPopups } from './lights.js';
+import { createBlinkers } from './lights.js';
 
-export const CAR_NAMES = { integra: 'Integra Type R', silvia: 'Silvia S13', ae86: 'Corolla AE86', gt: 'Horizon GT' };
+export const CAR_NAMES = { integra: 'Integra Type R', silvia: 'Silvia S13', ae86: 'Corolla AE86', supra: 'Toyota Supra', skyline: 'Skyline GT500', gt: 'Horizon GT' };
+// Top speeds in km/h for stock, sport and race engines, and how much harder they pull.
+// Cars not listed here share the ordinary 126 to 160 km/h.
+export const PERFORMANCE = { skyline: { kmh: [215, 232, 250], power: 1.5 }, supra: { kmh: [170, 187, 205], power: 1.2 } };
 export const COLORS = { red: 0xc4121c, white: 0xeeeeea, black: 0x0b0c0e, blue: 0x0b4fc4, yellow: 0xf2b705, purple: 0x5a1e9e, pink: 0xf0619a, green: 0x11804a, silver: 0xaab0b6, gold: 0xc59a3a };
 
 // frontSign is +1 when the model faces +Z and -1 when it already faces the game's forward, -Z.
 const FILES = {
   integra: { url: './honda_integra_dc2_type-r_1995.glb', frontSign: 1, length: 4.5, wheels: /rubber|wheel_metal|brake_disc/i, paint: /^Material$/, rims: /^wheel_metal/ },
   silvia: { url: './toon_japan__nissan_silvia_s13.glb', frontSign: -1, length: 4.4, wheels: /^(tire|disk|rims)$/i, paint: /^Paint$/, rims: /^Rims$/ },
-  ae86: { url: './toon_japan__toyota_corolla_ae86.glb', frontSign: -1, length: 4.2, wheels: /^(tire|disk|rims)$/i, paint: /^Paint$/, rims: /^Rims$/ }
+  ae86: { url: './toon_japan__toyota_corolla_ae86.glb', frontSign: -1, length: 4.2, wheels: /^(tire|disk|rims)$/i, paint: /^Paint$/, rims: /^Rims$/ },
+  // These two keep their wheels in named parts. `turn` points the model's nose along its z axis.
+  supra: { url: './toyota_supra_-_low_poly_reuploaded.glb', frontSign: -1, turn: -Math.PI / 2, length: 4.5, paint: /^Main_Colour$/, rims: /^Rims$/,
+    wheelParts: /^Tire[ _]/, rimMaterial: /^Rim_Shinny$/ },
+  skyline: { url: './nissan_skyline_gt500.glb', frontSign: 1, length: 4.65, paint: /^body$/, rims: /^(outer|inner)_rim$/,
+    wheelParts: /wheel_wheel|Tyre|^RIM_|_rotor/ }
 };
+
+// Gets a loaded file ready for rigWheels, which wants to know the wheel meshes.
+export function readyModel(id, gltf) {
+  const spec = FILES[id];
+  if (!spec.wheelParts) return { model: gltf.scene, wheels: spec.wheels };
+  const model = new THREE.Group(), marked = new Set(), rimCopies = new Map();
+  gltf.scene.rotation.y = spec.turn || 0;
+  model.add(gltf.scene);
+  gltf.scene.traverse(o => {
+    if (!o.isMesh) return;
+    let part = o;
+    while (part && !spec.wheelParts.test(part.name)) part = part.parent;
+    if (!part) return;
+    marked.add(o);
+    // Wheel rims get their own material, so painting them leaves the exhaust alone.
+    if (spec.rimMaterial?.test(o.material.name)) {
+      if (!rimCopies.has(o.material)) { const copy = o.material.clone(); copy.name = 'Rims'; rimCopies.set(o.material, copy); }
+      o.material = rimCopies.get(o.material);
+    }
+  });
+  return { model, wheels: o => marked.has(o) };
+}
 
 // An original 1990s-style sports coupé, built here so that it needs no model file.
 function buildCoupe() {
@@ -60,7 +90,7 @@ function buildCoupe() {
 export function createGarage(car, loader, { fit, dress, clearcoat, rigWheels }) {
   const slot = new THREE.Group(), extras = new THREE.Group(); car.add(slot, extras);
   const cache = {};
-  const blinkers = createBlinkers(extras), popups = createPopups(extras);
+  const blinkers = createBlinkers(extras);
   let wanted = 'integra', current = null, look = { paint: 'factory', rims: 'factory', wing: 'off', glow: 'off' };
 
   // Big rear wing.
@@ -80,8 +110,8 @@ export function createGarage(car, loader, { fit, dress, clearcoat, rigWheels }) 
   glow.position.y = .07; extras.add(glow);
 
   function prepare(id, gltf) {
-    const spec = FILES[id], model = gltf.scene;
-    const wheels = rigWheels(model, spec.wheels, spec.frontSign);
+    const spec = FILES[id], { model, wheels: wheelMeshes } = readyModel(id, gltf);
+    const wheels = rigWheels(model, wheelMeshes, spec.frontSign);
     // Everything except the wheels goes on a chassis that can lean and bounce over them.
     const pivots = new Set(wheels.map(w => w.pivot)), centre = new THREE.Vector3();
     for (const p of pivots) centre.addScaledVector(p.position, 1 / pivots.size);
@@ -108,7 +138,7 @@ export function createGarage(car, loader, { fit, dress, clearcoat, rigWheels }) 
     return entry;
   }
   function show(entry) {
-    current = entry; slot.clear(); blinkers.fit(entry.holder); popups.fit(entry.holder); slot.add(entry.holder); dressUp();
+    current = entry; slot.clear(); blinkers.fit(entry.holder); slot.add(entry.holder); dressUp();
   }
   function dressUp() {
     if (current) for (const kind of ['paint', 'rims']) for (const material of current.materials[kind]) {
@@ -136,7 +166,7 @@ export function createGarage(car, loader, { fit, dress, clearcoat, rigWheels }) 
 
   return {
     select,
-    lights(signal, night, elapsed, dt) { blinkers.set(current ? signal : 0, elapsed); popups.set(night && current === cache.ae86, dt); },
+    lights(signal, elapsed) { blinkers.set(current ? signal : 0, elapsed); },
     style(changes) { Object.assign(look, changes); dressUp(); },
     get ready() { return !!current; },
     get wheels() { return current?.wheels ?? []; },

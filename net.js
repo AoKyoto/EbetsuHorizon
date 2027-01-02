@@ -15,7 +15,7 @@ const newCode = () => Array.from({ length: 5 }, () => LETTERS[Math.floor(Math.ra
 
 // Everything from another computer is checked before it is used.
 const LOOKS = {
-  car: ['integra', 'silvia', 'ae86', 'gt'],
+  car: ['integra', 'silvia', 'ae86', 'supra', 'skyline', 'gt'],
   paint: ['factory', 'red', 'white', 'black', 'blue', 'yellow', 'purple', 'pink', 'green', 'silver'],
   rims: ['factory', 'silver', 'black', 'gold', 'white', 'red'],
   wing: ['off', 'on'], glow: ['off', 'blue', 'pink', 'green', 'purple', 'red', 'yellow']
@@ -23,7 +23,7 @@ const LOOKS = {
 export function cleanState(s) {
   if (!s || typeof s !== 'object') return null;
   const out = {};
-  for (const [key, limit] of [['x', 2000], ['z', 2000], ['heading', 1e4], ['speed', 60], ['steer', 1], ['slip', 2]]) {
+  for (const [key, limit] of [['x', 2000], ['z', 2000], ['heading', 1e4], ['speed', 80], ['steer', 1], ['slip', 2]]) {
     if (!Number.isFinite(s[key])) return null;
     out[key] = Math.max(-limit, Math.min(limit, s[key]));
   }

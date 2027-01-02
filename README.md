@@ -26,7 +26,11 @@ A browser-based 3D driving experience set in a stylized Hokkaido / Jozankei area
 | T | Cycle time of day |
 | G | Cycle graphics quality |
 
-Garage (in the menu): Integra Type R, Silvia S13, Corolla AE86, Horizon GT, with paint, rims, rear wing and underglow.
+Garage (in the menu): Integra Type R, Silvia S13, Corolla AE86, Toyota Supra, Skyline GT500, Horizon GT, with paint, rims, rear wing and underglow.
+
+Top speeds: the Skyline GT500 is the fastest (215 km/h, up to 250 with a race engine) and is only for players. The Supra is second (170 km/h, up to 205) and also drives around as traffic. The other cars reach 126 km/h, up to 160.
+
+Model credits (CC BY 4.0): [Nissan Skyline (GT500)](https://sketchfab.com/3d-models/nissan-skyline-gt500-7036e4454936469e818bcc05343bc0c8) by JUST GAME, [Toyota Supra - Low Poly](https://sketchfab.com/3d-models/toyota-supra-low-poly-reuploaded-2403b71e75514bf3ae6ddfdeeeec0419) by JiggleSticks.
 
 Tuning (in the menu): engine, brakes, grip, drift setup and ride height.
 

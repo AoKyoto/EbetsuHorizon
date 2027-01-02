@@ -404,7 +404,7 @@ const STOCK = { power: 1, top: 1, brake: 1, grip: 1, drift: 1 };
 export function stepCar(car, input, dt, others = []) {
   const { throttle, brake, steer, handbrake } = input;   // steer: -1 left, +1 right
   let v = car.speed;
-  const tune = car.tune || STOCK, top = MAX_SPEED * tune.top;
+  const tune = car.tune || STOCK, top = tune.max || MAX_SPEED * tune.top;
   if (handbrake) v -= Math.sign(v) * Math.min(Math.abs(v), (Math.abs(steer) > .1 ? 3 : 12) * dt);
   else if (throttle && !brake) v += (v < 0 ? 20 : 10 * tune.power * (1 - Math.max(v, 0) / (top * 1.15))) * dt;
   else if (brake && !throttle) v -= (v > 0 ? 22 * tune.brake : 7) * dt;

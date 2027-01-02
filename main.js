@@ -10,8 +10,8 @@ import { createSkidMarks } from './skid.js';
 import { createNet, cleanCode, cleanName, MAX_PLAYERS } from './net.js';
 import { createChat } from './chat.js';
 import { createRemotes } from './remotes.js';
-import { createBlinkers, createPopups } from './lights.js';
-import { createGarage, CAR_NAMES, COLORS } from './cars.js';
+import { createBlinkers } from './lights.js';
+import { createGarage, readyModel, CAR_NAMES, COLORS, PERFORMANCE } from './cars.js';
 
 const mount=document.querySelector('#game');
 const scene=new THREE.Scene();
@@ -72,7 +72,7 @@ function clearcoat(model){
 // wheels, each with its own pivot, so they can spin and the front pair can steer.
 function rigWheels(model,pattern,frontSign){
  model.updateMatrixWorld(true);
- const parts=[];model.traverse(o=>{if(o.isMesh&&pattern.test(o.material.name))parts.push(o)});
+ const parts=[];model.traverse(o=>{if(o.isMesh&&(typeof pattern==='function'?pattern(o):pattern.test(o.material.name)))parts.push(o)});
  if(!parts.length)return[];
  const all=new THREE.Box3();parts.forEach(p=>all.expandByObject(p));const mid=all.getCenter(new THREE.Vector3());
  const quads=[[],[],[],[]];
@@ -148,31 +148,30 @@ function addPoliceKit(view){
 }
 
 // Traffic follows fixed loops in the left lane, waits for cars ahead and stops for the train.
-const trafficFiles=['./toon_japan__nissan_silvia_s13.glb','./toon_japan__toyota_corolla_ae86.glb','./japanese_police_car_low_poly.glb'];
+const trafficFiles=['./toon_japan__nissan_silvia_s13.glb','./toon_japan__toyota_corolla_ae86.glb','./japanese_police_car_low_poly.glb','./toyota_supra_-_low_poly_reuploaded.glb'];
 const traffic=[];
 for(const [route,count] of [[0,3],[1,4],[2,2],[3,5],[4,2],[5,3],[6,2]])for(let k=0;k<count;k++){
  const i=traffic.length,state=W.createTraffic(route,11+i%4*1.5,(k+.35)/count);
  const view=new THREE.Group(),body=new THREE.Group();body.add(boxCar([0x294d77,0xf0f0e8,0x22252a][i%3]));view.add(body);view.rotation.order='YXZ';scene.add(view);
- const model=i%7===6?2:i%2;
+ const model=i%7===6?2:i%4===1?3:i%2;   // 2 is the patrol car, 3 the Supra
  if(model===2)addPoliceKit(view);
  const blinkers=createBlinkers(view);blinkers.fit(body);
- traffic.push({state,view,body,wheels:[],scale:1,model,blinkers,popups:null});
+ traffic.push({state,view,body,wheels:[],scale:1,model,blinkers});
 }
 trafficFiles.forEach((url,type)=>gltfLoader.load(url,(gltf)=>{
- const model=gltf.scene;
+ const {model,wheels}=type===3?readyModel('supra',gltf):{model:gltf.scene,wheels:/^(tire|disk|rims)$/i};
  if(url.includes('police')){
   // This file holds two cars side by side; keep one.
   model.updateMatrixWorld(true);
   const extra=[];model.traverse(o=>{if(o.isMesh&&new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()).x>0)extra.push(o)});
   extra.forEach(o=>o.removeFromParent());
  }
- for(const w of rigWheels(model,/^(tire|disk|rims)$/i,-1)){w.pivot.name='wheel';w.pivot.userData={radius:w.radius,front:w.front};}
+ for(const w of rigWheels(model,wheels,-1)){w.pivot.name='wheel';w.pivot.userData={radius:w.radius,front:w.front};}
  const template=fit(model,4.3);dress(template);
  for(const vehicle of traffic.filter(v=>v.model===type)){
   const copy=template.clone(true);
   vehicle.wheels=[];copy.traverse(o=>{if(o.name==='wheel')vehicle.wheels.push({pivot:o,spin:o.children[0],...o.userData})});
   vehicle.scale=copy.scale.x;vehicle.blinkers.fit(copy);
-  if(type===1){vehicle.popups=createPopups(vehicle.view);vehicle.popups.fit(copy);}
   vehicle.body.clear();vehicle.body.add(copy);
   if(type===2){
    // Sit the light bar and door markings on the real model.
@@ -285,7 +284,8 @@ const resetCar=()=>Object.assign(player,W.START,{z:W.START.z-net.slot*12,speed:0
 // What each tuning level does to the car.
 function applyTune(){
  const pick=(key,values)=>values[['stock','sport','race'].indexOf(menu.state[key])];
- player.tune={power:pick('engine',[1,1.3,1.65]),top:pick('engine',[1,1.12,1.27]),brake:pick('brakes',[1,1.25,1.5]),grip:pick('grip',[1,1.2,1.4]),drift:pick('drift',[1,1.2,1.45])};
+ const special=PERFORMANCE[menu.state.car];
+ player.tune={power:pick('engine',[1,1.3,1.65])*(special?.power??1),max:special&&pick('engine',special.kmh)/3.6,top:pick('engine',[1,1.12,1.27]),brake:pick('brakes',[1,1.25,1.5]),grip:pick('grip',[1,1.2,1.4]),drift:pick('drift',[1,1.2,1.45])};
 }
 // ---------- Multiplayer ----------
 const remotes=createRemotes(scene,{fit,dress,clearcoat,rigWheels},turnWheels);
@@ -360,7 +360,7 @@ menu=createMenu({
   if(key==='time')applyTime();
   if(key==='view')graphics.setView(value);
   if(key==='sound')sound.mute(value==='off');
-  if(key==='car')garage.select(value);
+  if(key==='car'){garage.select(value);applyTune();}
   if(['engine','brakes','grip','drift'].includes(key))applyTune();
   if(['paint','rims','wing','glow'].includes(key))garage.style({[key]:value});
   updateLanguage();
@@ -434,7 +434,7 @@ let camYaw=player.heading,camSwing=0,steerView=0,lastHeading=player.heading,last
 function animate(){requestAnimationFrame(animate);const seconds=clock.getDelta(),dt=Math.min(seconds,.04);watchFrameRate(seconds);
  if(!menu.open)W.stepTrain(train,dt);
  japan.update(train,clock.elapsedTime,dt);
- remotes.update(net.players,dt,clock.elapsedTime,menu.state.time!=='day',camera);
+ remotes.update(net.players,dt,clock.elapsedTime,camera);
  const friends=remotes.states;
  const carriages=W.trainCircles(train),states=[player,...traffic.map(t=>t.state),...friends];
  for(const vehicle of traffic){
@@ -443,7 +443,7 @@ function animate(){requestAnimationFrame(animate);const seconds=clock.getDelta()
   vehicle.view.visible=Math.hypot(s.x-camera.position.x,s.z-camera.position.z)<(menu.state.graphics==='potato'?120:300);
   const dx=-Math.sin(s.heading)*1.5,dz=-Math.cos(s.heading)*1.5,nose=W.heightAt(s.x+dx,s.z+dz),tail=W.heightAt(s.x-dx,s.z-dz);
   vehicle.view.position.set(s.x,(nose+tail)/2+.03,s.z);vehicle.view.rotation.set(Math.atan2(nose-tail,3),s.heading,0);
-  if(vehicle.view.visible){vehicle.blinkers.set(turnSignal(s),clock.elapsedTime);vehicle.popups?.set(menu.state.time!=='day',dt);}
+  if(vehicle.view.visible){vehicle.blinkers.set(turnSignal(s),clock.elapsedTime);}
   if(vehicle.view.visible)turnWheels(vehicle.wheels,vehicle.scale,-1,menu.open?0:s.speed,0,dt);
  }
  policeLamps.forEach((material,k)=>material.color.set((Math.floor(clock.elapsedTime*5)+k)%2?0xff1808:0x4a0804));
@@ -477,7 +477,7 @@ function animate(){requestAnimationFrame(animate);const seconds=clock.getDelta()
  standIn.visible=!garage.ready;
  // The indicator cancels itself once the turn is done.
  if(Math.abs(signal)===1&&Math.abs(input.steer)<.1&&Math.abs(Math.atan2(Math.sin(player.heading-signalFrom),Math.cos(player.heading-signalFrom)))>1)signal=0;
- garage.lights(signal,menu.state.time!=='day',clock.elapsedTime,dt);
+ garage.lights(signal,clock.elapsedTime);
  turnWheels(garage.wheels.filter(w=>!w.driven),garage.scale,garage.frontSign,menu.open?0:player.speed,steerView*.62,dt);
  turnWheels(garage.wheels.filter(w=>w.driven),garage.scale,garage.frontSign,menu.open?0:input.handbrake?0:player.speed+spin,0,dt);
  shake*=Math.exp(-5*dt);
