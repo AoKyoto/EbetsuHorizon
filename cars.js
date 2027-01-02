@@ -1,5 +1,6 @@
 // The player's garage: four cars, and paint, rim, wing and underglow choices.
 import * as THREE from 'three';
+import { createBlinkers, createPopups } from './lights.js';
 
 export const CAR_NAMES = { integra: 'Integra Type R', silvia: 'Silvia S13', ae86: 'Corolla AE86', gt: 'Horizon GT' };
 export const COLORS = { red: 0xc4121c, white: 0xeeeeea, black: 0x0b0c0e, blue: 0x0b4fc4, yellow: 0xf2b705, purple: 0x5a1e9e, pink: 0xf0619a, green: 0x11804a, silver: 0xaab0b6, gold: 0xc59a3a };
@@ -59,6 +60,7 @@ function buildCoupe() {
 export function createGarage(car, loader, { fit, dress, clearcoat, rigWheels }) {
   const slot = new THREE.Group(), extras = new THREE.Group(); car.add(slot, extras);
   const cache = {};
+  const blinkers = createBlinkers(extras), popups = createPopups(extras);
   let wanted = 'integra', current = null, look = { paint: 'factory', rims: 'factory', wing: 'off', glow: 'off' };
 
   // Big rear wing.
@@ -106,7 +108,7 @@ export function createGarage(car, loader, { fit, dress, clearcoat, rigWheels }) 
     return entry;
   }
   function show(entry) {
-    current = entry; slot.clear(); slot.add(entry.holder); dressUp();
+    current = entry; slot.clear(); blinkers.fit(entry.holder); popups.fit(entry.holder); slot.add(entry.holder); dressUp();
   }
   function dressUp() {
     if (current) for (const kind of ['paint', 'rims']) for (const material of current.materials[kind]) {
@@ -134,6 +136,7 @@ export function createGarage(car, loader, { fit, dress, clearcoat, rigWheels }) 
 
   return {
     select,
+    lights(signal, night, elapsed, dt) { blinkers.set(current ? signal : 0, elapsed); popups.set(night && current === cache.ae86, dt); },
     style(changes) { Object.assign(look, changes); dressUp(); },
     get ready() { return !!current; },
     get wheels() { return current?.wheels ?? []; },
@@ -141,7 +144,7 @@ export function createGarage(car, loader, { fit, dress, clearcoat, rigWheels }) 
     get frontSign() { return current?.frontSign ?? 1; },
     // roll and dive are for a model facing +Z; bump is in metres.
     lean(dive, roll, bump, drop = 0) {
-      extras.children[0].rotation.set(-dive, 0, -roll);
+      wing.rotation.set(-dive, 0, -roll);
       if (!current) return;
       current.chassis.rotation.set(dive * current.frontSign, 0, roll * current.frontSign);
       current.chassis.position.y = current.rest + (bump - drop) / current.scale;

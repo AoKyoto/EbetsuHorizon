@@ -8,7 +8,7 @@ export const TEXT = {
     garage: 'Garage', car: 'Car', paint: 'Paint', rims: 'Rims', wing: 'Rear wing', glow: 'Underglow', factory: 'Factory', red: 'Red', white: 'White', black: 'Black', blue: 'Blue', yellow: 'Yellow', purple: 'Purple', pink: 'Pink', green: 'Green', silver: 'Silver', gold: 'Gold',
     potato: 'Potato (weak PCs)', low: 'Low', medium: 'Medium', high: 'High', near: 'Near', far: 'Far', day: 'Day', evening: 'Dusk', night: 'Night', on: 'On', off: 'Off', autoView: 'Auto',
     languageName: 'English', chase: 'CHASE CAMERA', cockpit: 'COCKPIT CAMERA', loading: 'Loading', start: 'Press any key or tap to start',
-    help: 'W / ↑ Accelerate　S / ↓ Brake · Reverse　A D / ← → Steer　C Camera　R Reset　M Sound　Space Handbrake / drift　Esc Menu',
+    help: 'W / ↑ Accelerate　S / ↓ Brake · Reverse　A D / ← → Steer　C Camera　R Reset　M Sound　Space Handbrake / drift　Q E Indicators　H Hazards　Esc Menu',
     lowered: 'Graphics lowered to keep the game smooth',
     areas: { city: 'ODORI, SAPPORO', pass: 'YUKIMINE PASS', coast: 'ISHIKARI COAST ROAD', temple: 'TEMPLE QUARTER', shrine: 'SHRINE QUARTER', road: 'HOKKAIDO',
       highway: 'DEN’EN EXPRESSWAY', paddy: 'RICE FIELDS', newcity: 'SHINMINATO CITY', tengu: 'TENGU PASS' }
@@ -21,7 +21,7 @@ export const TEXT = {
     garage: 'ガレージ', car: '車種', paint: 'ボディカラー', rims: 'ホイール', wing: 'リアウイング', glow: 'アンダーライト', factory: '純正', red: '赤', white: '白', black: '黒', blue: '青', yellow: '黄', purple: '紫', pink: 'ピンク', green: '緑', silver: '銀', gold: '金',
     potato: '超軽量', low: '低', medium: '中', high: '高', near: '近い', far: '遠い', day: '昼', evening: '夕方', night: '夜', on: 'オン', off: 'オフ', autoView: '自動',
     languageName: '日本語', chase: '追従視点', cockpit: '運転席視点', loading: '読み込み中', start: 'キーを押すかタップして開始',
-    help: 'W / ↑ アクセル　S / ↓ ブレーキ・バック　A D / ← → ハンドル　C 視点切替　R 位置リセット　M サウンド　スペース サイドブレーキ　Esc メニュー',
+    help: 'W / ↑ アクセル　S / ↓ ブレーキ・バック　A D / ← → ハンドル　C 視点切替　R 位置リセット　M サウンド　スペース サイドブレーキ　Q E ウインカー　H ハザード　Esc メニュー',
     lowered: '快適に遊べるように画質を下げました',
     areas: { city: '札幌・大通', pass: '雪峰峠', coast: '石狩海岸通り', temple: '寺町エリア', shrine: '神社エリア', road: '北海道',
       highway: '田園高速道路', paddy: '田んぼ道', newcity: '新港市街', tengu: '天狗峠' }
@@ -34,7 +34,7 @@ export const TEXT = {
     garage: 'Garaje', car: 'Coche', paint: 'Pintura', rims: 'Llantas', wing: 'Alerón', glow: 'Luz inferior', factory: 'De fábrica', red: 'Rojo', white: 'Blanco', black: 'Negro', blue: 'Azul', yellow: 'Amarillo', purple: 'Morado', pink: 'Rosa', green: 'Verde', silver: 'Plata', gold: 'Oro',
     potato: 'Mínimos', low: 'Bajos', medium: 'Medios', high: 'Altos', near: 'Corta', far: 'Larga', day: 'Día', evening: 'Atardecer', night: 'Noche', on: 'Sí', off: 'No', autoView: 'Automática',
     languageName: 'Español', chase: 'CÁMARA DE SEGUIMIENTO', cockpit: 'CÁMARA INTERIOR', loading: 'Cargando', start: 'Pulsa una tecla o toca para empezar',
-    help: 'W / ↑ Acelerar　S / ↓ Frenar · Marcha atrás　A D / ← → Girar　C Cámara　R Reiniciar　M Sonido　Espacio Freno de mano　Esc Menú',
+    help: 'W / ↑ Acelerar　S / ↓ Frenar · Marcha atrás　A D / ← → Girar　C Cámara　R Reiniciar　M Sonido　Espacio Freno de mano　Q E Intermitentes　H Emergencia　Esc Menú',
     lowered: 'Gráficos reducidos para que el juego vaya fluido',
     areas: { city: 'ODORI, SAPPORO', pass: 'PUERTO YUKIMINE', coast: 'CARRETERA COSTERA DE ISHIKARI', temple: 'BARRIO DE LOS TEMPLOS', shrine: 'BARRIO DEL SANTUARIO', road: 'HOKKAIDO',
       highway: 'AUTOPISTA DEN’EN', paddy: 'ARROZALES', newcity: 'CIUDAD SHINMINATO', tengu: 'PUERTO TENGU' }

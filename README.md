@@ -33,6 +33,8 @@ Police: speed past a patrol car (over about 70 km/h, or 100 km/h on the expressw
 | Esc | Menu |
 | M | Sound on / off |
 | Space | Handbrake / drift |
+| Q / E | Left / right indicator |
+| H | Hazard lights |
 | G | Cycle graphics (includes Potato for weak computers) |
 
 ## Run locally

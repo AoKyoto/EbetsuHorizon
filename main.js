@@ -8,6 +8,7 @@ import { createMenu, areaAt } from './menu.js';
 import { createSound } from './sound.js';
 import { createSkidMarks } from './skid.js';
 import { createPolice } from './police.js';
+import { createBlinkers, createPopups } from './lights.js';
 import { createGarage, CAR_NAMES, COLORS } from './cars.js';
 
 const mount=document.querySelector('#game');
@@ -152,7 +153,8 @@ for(const [route,count] of [[0,3],[1,4],[2,2],[3,5],[4,2],[5,3],[6,2]])for(let k
  const view=new THREE.Group(),body=new THREE.Group();body.add(boxCar([0x294d77,0xf0f0e8,0x22252a][i%3]));view.add(body);view.rotation.order='YXZ';scene.add(view);
  const model=i%7===6?2:i%2;
  if(model===2)addPoliceKit(view);
- traffic.push({state,view,body,wheels:[],scale:1,model});
+ const blinkers=createBlinkers(view);blinkers.fit(body);
+ traffic.push({state,view,body,wheels:[],scale:1,model,blinkers,popups:null});
 }
 trafficFiles.forEach((url,type)=>gltfLoader.load(url,(gltf)=>{
  const model=gltf.scene;
@@ -167,7 +169,9 @@ trafficFiles.forEach((url,type)=>gltfLoader.load(url,(gltf)=>{
  for(const vehicle of traffic.filter(v=>v.model===type)){
   const copy=template.clone(true);
   vehicle.wheels=[];copy.traverse(o=>{if(o.name==='wheel')vehicle.wheels.push({pivot:o,spin:o.children[0],...o.userData})});
-  vehicle.scale=copy.scale.x;vehicle.body.clear();vehicle.body.add(copy);
+  vehicle.scale=copy.scale.x;vehicle.blinkers.fit(copy);
+  if(type===1){vehicle.popups=createPopups(vehicle.view);vehicle.popups.fit(copy);}
+  vehicle.body.clear();vehicle.body.add(copy);
   if(type===2){
    // Sit the light bar and door markings on the real model.
    const size=new THREE.Box3().setFromObject(template).getSize(new THREE.Vector3()),kit=vehicle.view.userData.kit;
@@ -325,8 +329,21 @@ addEventListener('keydown',e=>{
  if(key==='t'){const a=['day','evening','night'];menu.set('time',a[(a.indexOf(menu.state.time)+1)%3]);}
  if(key==='g'){const a=['potato','low','medium','high'];menu.set('graphics',a[(a.indexOf(menu.state.graphics)+1)%4]);}
  if(key==='r')resetCar();
+ if(key==='q')indicate(-1);
+ if(key==='e')indicate(1);
+ if(key==='h')indicate(2);
  if(key==='m')menu.set('sound',menu.state.sound==='on'?'off':'on');
 });
+// Which way a traffic car is about to turn: -1 left, 1 right, 0 straight.
+function turnSignal(s){
+ const path=W.ROUTES[s.route],p=path[s.next],q=path[(s.next+1)%path.length];
+ if(s.chasing||!p[2]||Math.hypot(p[0]-s.x,p[1]-s.z)>30)return 0;
+ const next=Math.atan2(p[0]-q[0],p[1]-q[1]),turn=Math.atan2(Math.sin(next-s.heading),Math.cos(next-s.heading));
+ return Math.abs(turn)<.5?0:turn>0?-1:1;
+}
+// The player's indicator, and where the car pointed when it was switched on.
+let signal=0,signalFrom=0;
+const indicate=way=>{signal=signal===way?0:way;signalFrom=player.heading;};
 // Auto optimize: if the frame rate stays low while driving, step the graphics down.
 let frames=0,frameTime=0,noticeTimer,shortFrames=0,shortTime=0;
 function watchFrameRate(seconds){
@@ -363,6 +380,7 @@ function animate(){requestAnimationFrame(animate);const seconds=clock.getDelta()
   vehicle.view.visible=Math.hypot(s.x-camera.position.x,s.z-camera.position.z)<(menu.state.graphics==='potato'?120:300);
   const dx=-Math.sin(s.heading)*1.5,dz=-Math.cos(s.heading)*1.5,nose=W.heightAt(s.x+dx,s.z+dz),tail=W.heightAt(s.x-dx,s.z-dz);
   vehicle.view.position.set(s.x,(nose+tail)/2+.03,s.z);vehicle.view.rotation.set(Math.atan2(nose-tail,3),s.heading,0);
+  if(vehicle.view.visible){vehicle.blinkers.set(turnSignal(s),clock.elapsedTime);vehicle.popups?.set(menu.state.time!=='day',dt);}
   if(vehicle.view.visible)turnWheels(vehicle.wheels,vehicle.scale,-1,menu.open?0:s.speed,0,dt);
  }
  policeLamps.forEach((material,k)=>material.color.set((Math.floor(clock.elapsedTime*(police.active?11:5))+k)%2?0xff1808:0x4a0804));
@@ -397,6 +415,9 @@ function animate(){requestAnimationFrame(animate);const seconds=clock.getDelta()
  car.position.set(player.x,y+.04,player.z);car.rotation.set(pitch,player.heading,Math.atan2(right-left,1.6));
  // Front wheels show the steering clearly, even when the real angle is small at speed.
  standIn.visible=!garage.ready;
+ // The indicator cancels itself once the turn is done.
+ if(Math.abs(signal)===1&&Math.abs(input.steer)<.1&&Math.abs(Math.atan2(Math.sin(player.heading-signalFrom),Math.cos(player.heading-signalFrom)))>1)signal=0;
+ garage.lights(signal,menu.state.time!=='day',clock.elapsedTime,dt);
  turnWheels(garage.wheels.filter(w=>!w.driven),garage.scale,garage.frontSign,menu.open?0:player.speed,steerView*.62,dt);
  turnWheels(garage.wheels.filter(w=>w.driven),garage.scale,garage.frontSign,menu.open?0:input.handbrake?0:player.speed+spin,0,dt);
  shake*=Math.exp(-5*dt);
