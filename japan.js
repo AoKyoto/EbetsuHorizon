@@ -356,9 +356,9 @@ export function buildJapan(scene, env) {
     const g = group(W.STATION.x, W.STATION.z);
     box(g, cream, -1.5, 2.2, 0, 5, 4.4, 14);
     put(g, gableGeometry, redTiles, -1.5, 4.4, 0, 6, 2, 15);
-    box(g, stone, 6.2, .35, 0, 8, .7, 34);                                   // platform
-    for (let z = -14; z <= 14; z += 7) post(g, darkWood, 7.5, 2.4, z, .13, 3.6);
-    box(g, tiles, 6.6, 4.3, 0, 5, .2, 31);
+    box(g, stone, 6.2, .35, 0, 8, .7, 62);                                   // platform
+    for (let z = -28; z <= 28; z += 7) post(g, darkWood, 7.5, 2.4, z, .13, 3.6);
+    box(g, tiles, 6.6, 4.3, 0, 5, .2, 59);
     for (let z = -4; z <= 4; z += 2.6) box(g, glass, 1.04, 2, z, .06, 1.8, 1.8);
     sign(g, lettering('稲穂駅', '#f4f1e6', '#23303a', 5, 1.1), 1.08, 3.7, 0, Math.PI / 2);
     sign(g, lettering('いなほ　INAHO', '#f4f1e6', '#23303a', 4, .8), 9.6, 2.6, 0, Math.PI / 2);

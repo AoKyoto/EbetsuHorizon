@@ -176,7 +176,8 @@ export const LANDMARKS = [
   rect(TOWER.x, TOWER.z, 14, 14), rect(CLOCK.x, CLOCK.z, 14, 10),
   rect(GOVERNMENT.x, GOVERNMENT.z - 6, 46, 20),
   ...CHURCHES.map(c => rect(c.x, c.z, 12, 24)),
-  rect(STATION.x, STATION.z, 8, 22)
+  rect(STATION.x, STATION.z, 8, 22),
+  rect(STATION.x + 6.2, STATION.z, 8, 62)                       // station platform
 ];
 const precinct = (x, z, r) => [...TEMPLES, ...SHRINES, ...CHURCHES, GOVERNMENT].some(p => Math.abs(x - p.x) < 30 + r && z > p.z - 24 - r && z < p.z + 40 + r);
 
@@ -474,8 +475,45 @@ export function stepCar(car, input, dt, others = []) {
 // ---------- Train ----------
 // A four-car train runs north to south and comes round again about once a minute.
 export const TRAIN = { z: -250, speed: 18, length: 62 };
-export function stepTrain(train, dt) { train.z += train.speed * dt; if (train.z > 520) train.z = -520; }
+export const TRAIN_WAIT = 10;             // seconds standing at the station
+// The train brakes into the station, waits, pulls away, and calls again on its next lap.
+export function stepTrain(train, dt) {
+  if (train.wait > 0) {
+    train.wait -= dt; train.speed = 0;
+    if (train.wait > 0) return;
+    train.wait = 0; train.served = true;
+  }
+  const left = STATION.z - train.z;
+  let target = TRAIN.speed;
+  if (!train.served && left > 0) target = Math.min(target, Math.sqrt(5 * left) + .6);
+  train.braking = target < train.speed - .01;
+  train.speed = target < train.speed ? target : Math.min(target, train.speed + 2 * dt);
+  const move = train.speed * dt;
+  if (!train.served && left >= 0 && move >= left) { train.z = STATION.z; train.speed = 0; train.braking = false; train.wait = TRAIN_WAIT; return; }
+  train.z += move;
+  if (train.z > 520) { train.z = -520; train.served = false; }
+  else if (left < 0) train.served = true;       // started beyond the station
+}
 export const trainCircles = train => Array.from({ length: TRAIN.length / 2 + 1 }, (_, i) => ({ x: RAIL_X, z: train.z - TRAIN.length / 2 + i * 2, isTrain: true, heading: 0 }));
+
+// ---------- What can be heard ----------
+const clamp01 = v => Math.max(0, Math.min(1, v));
+// Levels from 0 to 1 for the surroundings, and where the train is compared with the listener.
+export function soundscape(car, train) {
+  const dx = RAIL_X - car.x, dz = Math.max(-TRAIN.length / 2, Math.min(TRAIN.length / 2, car.z - train.z)) + train.z - car.z;
+  const distance = Math.hypot(dx, dz);
+  const paddy = PADDIES.reduce((best, p) => Math.min(best, Math.hypot(Math.max(0, Math.abs(car.x - p.x) - p.w / 2), Math.max(0, Math.abs(car.z - p.z) - p.d / 2))), Infinity);
+  const road = distanceToRoad(car.x, car.z), speed = Math.abs(car.speed);
+  return {
+    distance,
+    pan: distance > 1 ? (dx * Math.cos(car.heading) - dz * Math.sin(car.heading)) / distance : 0,     // -1 left, 1 right
+    sea: clamp01((-200 - car.x) / 100),
+    paddy: clamp01(1 - paddy / 45),
+    splash: paddy === 0 ? clamp01(speed / 12) : 0,
+    grass: paddy > 0 && road > ROAD_HALF + .5 ? clamp01(speed / 14) : 0,     // tyres on the verge
+    verge: clamp01((road - ROAD_HALF) / 14)                                  // how far out into the open
+  };
+}
 
 // ---------- Traffic ----------
 // A closed route, offset into the left lane. Points are [x, z, isSharpCorner].

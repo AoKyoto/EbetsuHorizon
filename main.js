@@ -444,7 +444,9 @@ function animate(){requestAnimationFrame(animate);const seconds=clock.getDelta()
  const slip=Math.max(Math.abs(player.slip||0)*2.5,input.handbrake&&Math.abs(player.speed)>5?.6:0,spin/14,Math.abs(yawRate*player.speed)/22-.35,input.brake&&player.speed>12?.5:0);
  // Marks appear while drifting, on a wheelspin launch and under hard braking.
  if(!menu.open)skids.update(player,Math.abs(player.slip||0)>.1||(input.handbrake&&Math.abs(player.speed)>4)||spin>2.5||(input.brake&&player.speed>16));
- sound.update({speed:player.speed,throttle:!!input.throttle,slip,quiet:menu.open||document.hidden});
+ const place=W.soundscape(player,train);
+ if(['city','newcity','highway'].includes(areaAt(player.x,player.z)))place.verge*=.2;else place.verge=Math.max(place.verge,.4);
+ sound.update({speed:player.speed,throttle:!!input.throttle,slip,quiet:menu.open||document.hidden,place,train});
  const sin=Math.sin(player.heading),cos=Math.cos(player.heading);
  // The car sits on the terrain and tilts with it.
  const ground=(x,z)=>W.heightAt(x,z);
