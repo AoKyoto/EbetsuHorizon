@@ -116,3 +116,28 @@ body.in-menu #mobileControls,body.in-menu #deviceIndicator{display:none!importan
 #room[hidden]{display:none}
 body.in-menu #room{display:none}
 @media(max-width:600px){#room{top:112px;font-size:9px}}
+
+.menu-name{letter-spacing:1px;text-transform:none;font-size:16px}
+.menu-players{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px;font-size:13px}
+.menu-players li{border-left:5px solid;padding:3px 10px;background:#ffffff14;overflow-wrap:anywhere}
+.menu-card>*{flex-shrink:0}
+#chat[hidden],#chatForm[hidden]{display:none}
+body.in-menu #chat{display:none}
+#chatButton{position:fixed;left:24px;bottom:52px;z-index:13;background:#14232ccc;color:#fff;border:1px solid #ffffffaa;border-radius:3px;padding:8px 14px;font-weight:700;font-size:12px;cursor:pointer}
+#chatLog{position:fixed;left:24px;bottom:96px;z-index:11;width:min(320px,26vw);min-width:220px;max-height:200px;overflow:hidden;display:flex;flex-direction:column;gap:3px;pointer-events:none;color:#fff;font-size:12px;line-height:1.45}
+#chatLog p{margin:0;flex-shrink:0;align-self:flex-start;max-width:100%;padding:3px 8px;border-radius:3px;background:#14232ccc;overflow-wrap:anywhere;transition:opacity .8s}
+#chatLog p:first-child{margin-top:auto}
+#chatLog .notice{font-style:italic;opacity:.8}
+#chatLog .old{opacity:0}
+.typing #chatLog .old{opacity:1}
+.typing #chatLog{overflow-y:auto;pointer-events:auto}
+#chatForm{position:fixed;left:50%;transform:translateX(-50%);top:96px;z-index:14;display:flex;gap:6px;width:min(520px,calc(100vw - 16px))}
+#chatInput{flex:1;min-width:0;font:16px var(--font);color:#fff;background:#0b1620ee;border:1px solid #fff;border-radius:4px;padding:10px 12px}
+#chatSend,#chatClose{font-weight:700;color:#fff;background:#bf2f2a;border:1px solid #ffffff88;border-radius:4px;padding:0 14px;cursor:pointer}
+#chatClose{background:#14232cee}
+/* Phones: the chat sits up top, clear of the steering wheel, pedals and on-screen keyboard. */
+.touch-device #chatButton{left:15px;top:112px;bottom:auto;min-height:40px}
+.touch-device #chatLog{left:15px;top:158px;bottom:auto;width:min(240px,48vw);min-width:0;max-height:min(150px,22vh);font-size:11px}
+.touch-device #chatLog p:first-child{margin-top:0}
+.touch-device #chatForm{top:max(8px,env(safe-area-inset-top))}
+.touch-device .typing #chatLog{top:64px;max-height:28vh;width:min(360px,calc(100vw - 30px));z-index:14}

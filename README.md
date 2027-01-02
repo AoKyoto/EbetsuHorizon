@@ -41,6 +41,8 @@ Tuning (in the menu): engine, brakes, grip, drift setup and ride height.
 ## Multiplayer
 Menu → Multiplayer → **Host a game**, then send the 5-letter code to your friends. They choose Multiplayer, type the code and press **Join**. Up to 5 players, including the host.
 
+Set a username on the Multiplayer screen; it shows above your car and in the chat. To chat, press **Enter**, or tap **Chat** on a phone.
+
 The connection is peer-to-peer through [PeerJS](https://peerjs.com) and its free public server. The host must keep the game open; if the host leaves, the room ends. AI traffic and the train run separately on each computer, so they are not in the same place for everyone. Some school or office networks block this kind of connection.
 
 ## Run locally

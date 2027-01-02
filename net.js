@@ -4,7 +4,11 @@ export const MAX_PLAYERS = 5;             // the host and four friends
 const PREFIX = 'ebetsu-horizon-v1-';
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // no 0/O or 1/I to mix up
 const PEERJS = 'https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js';
-const SILENT = 15000;                      // drop a player who has said nothing for this long
+const SILENT = 30000;                      // drop a player who has said nothing for this long
+// Strips control and text-direction characters, which could disguise a name or a message.
+const plain = (text, length) => [...String(text ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069]/g, ' ').replace(/\s+/g, ' ').trim()].slice(0, length).join('').trim();
+export const cleanName = text => plain(typeof text === 'string' ? text : '', 16);
+export const cleanText = text => plain(typeof text === 'string' ? text : '', 120);
 
 export const cleanCode = text => String(text ?? '').toUpperCase().split('').filter(c => LETTERS.includes(c)).join('').slice(0, 5);
 const newCode = () => Array.from({ length: 5 }, () => LETTERS[Math.floor(Math.random() * LETTERS.length)]).join('');
@@ -24,6 +28,7 @@ export function cleanState(s) {
     out[key] = Math.max(-limit, Math.min(limit, s[key]));
   }
   for (const [key, allowed] of Object.entries(LOOKS)) out[key] = allowed.includes(s[key]) ? s[key] : allowed[0];
+  out.name = cleanName(s.name);
   out.signal = [-1, 0, 1, 2].includes(s.signal) ? s.signal : 0;
   return out;
 }
@@ -40,10 +45,11 @@ function loadPeerJs() {
 }
 
 // status: off | connecting | hosting | joined.  error: '' | notfound | full | lost | failed
-export function createNet({ onChange = () => {}, onJoined = () => {}, load = loadPeerJs, timeout = 15000 } = {}) {
+export function createNet({ onChange = () => {}, onJoined = () => {}, onChat = () => {}, onArrive = () => {}, onLeft = () => {}, load = loadPeerJs, timeout = 15000 } = {}) {
   const players = new Map();               // slot number -> { state, heard }
   const links = new Map();                 // host: slot -> connection.  guest: 0 -> host
-  let peer = null, status = 'off', error = '', code = '', slot = 0, attempt = 0, timer = null;
+  let peer = null, status = 'off', error = '', code = '', slot = 0, attempt = 0, timer = null, myName = '', lastPublish = 0;
+  const nameOf = id => players.get(id)?.state?.name || 'P' + (id + 1);
 
   function close(reason = '') {
     attempt++; clearTimeout(timer);
@@ -55,17 +61,25 @@ export function createNet({ onChange = () => {}, onJoined = () => {}, load = loa
   }
   const send = (link, message) => { if (link.open) link.send(message); };
   const relay = (message, except) => { for (const [id, link] of links) if (id !== except) send(link, message); };
+  // Remember a player's latest state, announcing them the first time and when their name changes.
   function heard(id, state) {
-    const isNew = !players.has(id);
+    const before = players.get(id)?.state;
     players.set(id, { state, heard: Date.now() });
-    if (isNew) onChange();
+    if (!before) onArrive(id, nameOf(id));
+    if (!before || before.name !== state.name) onChange();
+  }
+  function forget(id) {
+    const name = nameOf(id), known = players.get(id)?.state;
+    if (!players.delete(id)) return;
+    if (known) onLeft(id, name);
+    onChange();
   }
   function drop(id) {
     const link = links.get(id);
-    links.delete(id); players.delete(id);
+    links.delete(id);
     link?.close();
     relay({ t: 'left', id });
-    onChange();
+    forget(id);
   }
 
   // Start a PeerJS connection and call `ready` once the matchmaking server answers.
@@ -91,14 +105,25 @@ export function createNet({ onChange = () => {}, onJoined = () => {}, load = loa
       while (links.has(id)) id++;
       if (id >= MAX_PLAYERS) { link.send({ t: 'full' }); setTimeout(() => link.close(), 500); return; }
       links.set(id, link);
+      const recent = [];                  // when this player last chatted, to stop flooding
       players.set(id, { state: null, heard: Date.now() });
       link.send({ t: 'welcome', id });
       for (const [other, p] of players) if (other !== id && p.state) link.send({ t: 's', id: other, s: p.state });
       link.on('data', message => {
-        if (links.get(id) !== link || message?.t !== 's') return;
+        if (links.get(id) !== link) return;
+        if (message?.t === 'c') {
+          const words = cleanText(message.text), now = Date.now();
+          while (recent.length && now - recent[0] > 5000) recent.shift();
+          if (!words || recent.length >= 5) return;
+          recent.push(now);
+          onChat(id, nameOf(id), words);
+          relay({ t: 'c', id, text: words }, id);
+          return;
+        }
+        if (message?.t !== 's') return;
         const state = cleanState(message.s);
         if (!state) return;
-        players.get(id).state = state; players.get(id).heard = Date.now();
+        heard(id, state);
         relay({ t: 's', id, s: state }, id);
       });
       const gone = () => { if (links.get(id) === link) drop(id); };
@@ -141,7 +166,10 @@ export function createNet({ onChange = () => {}, onJoined = () => {}, load = loa
         } else if (message?.t === 's' && message.id !== slot) {
           const state = cleanState(message.s);
           if (state && Number.isInteger(message.id) && message.id >= 0 && message.id < MAX_PLAYERS) heard(message.id, state);
-        } else if (message?.t === 'left' && players.delete(message.id)) onChange();
+        } else if (message?.t === 'c' && players.has(message.id)) {
+          const words = cleanText(message.text);
+          if (words) onChat(message.id, nameOf(message.id), words);
+        } else if (message?.t === 'left') forget(message.id);
       });
     }, mine);
   }
@@ -149,7 +177,11 @@ export function createNet({ onChange = () => {}, onJoined = () => {}, load = loa
   // Call this a few times a second with the local car.
   function publish(state) {
     const now = Date.now();
+    // A phone that switched apps stops running for a while. Don't blame the others for that gap.
+    if (now - lastPublish > 5000) for (const p of players.values()) p.heard = now;
+    lastPublish = now; myName = cleanName(state.name);
     if (status === 'hosting') {
+      if (peer?.disconnected && !peer.destroyed) peer.reconnect();
       for (const id of [...links.keys()]) if (now - players.get(id).heard > SILENT) drop(id);
       relay({ t: 's', id: 0, s: state });
     } else if (status === 'joined') {
@@ -158,8 +190,18 @@ export function createNet({ onChange = () => {}, onJoined = () => {}, load = loa
     }
   }
 
+  // Returns true if the message went out.
+  function say(text) {
+    const words = cleanText(text);
+    if (!words || (status !== 'hosting' && status !== 'joined')) return false;
+    if (status === 'hosting') relay({ t: 'c', id: 0, text: words });
+    else send(links.get(0), { t: 'c', text: words });
+    onChat(slot, myName || 'P' + (slot + 1), words);
+    return true;
+  }
+
   return {
-    host, join, publish, leave: () => close(), players,
+    host, join, publish, say, nameOf, leave: () => close(), players,
     get status() { return status; }, get error() { return error; }, get code() { return code; }, get slot() { return slot; },
     get count() { return status === 'hosting' || status === 'joined' ? players.size + 1 : 0; }
   };

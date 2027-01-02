@@ -7,7 +7,8 @@ import { buildJapan } from './japan.js';
 import { createMenu, areaAt } from './menu.js';
 import { createSound } from './sound.js';
 import { createSkidMarks } from './skid.js';
-import { createNet, cleanCode, MAX_PLAYERS } from './net.js';
+import { createNet, cleanCode, cleanName, MAX_PLAYERS } from './net.js';
+import { createChat } from './chat.js';
 import { createRemotes } from './remotes.js';
 import { createBlinkers, createPopups } from './lights.js';
 import { createGarage, CAR_NAMES, COLORS } from './cars.js';
@@ -291,18 +292,24 @@ const remotes=createRemotes(scene,{fit,dress,clearcoat,rigWheels},turnWheels);
 const net=createNet({
  onChange(){updateRoom();if(menu?.open)menu.draw();},
  // Line up along the road so nobody lands on top of anyone else.
- onJoined(){resetCar();}
+ onJoined(){resetCar();},
+ onChat(id,name,words){chat.add(name,words,id);},
+ onArrive(id,name){chat.show(true);chat.add(null,`${name} ${menu.text.cameIn}`);},
+ onLeft(id,name){chat.add(null,`${name} ${menu.text.wentOut}`);}
 });
+let playerName='';try{playerName=cleanName(localStorage.getItem('nr-name'))}catch{}
+const chat=createChat({text:()=>menu.text,color:id=>remotes.color(id),onSend:words=>net.say(words),onOpen:releaseKeys});
 const roomBadge=document.createElement('div');roomBadge.id='room';roomBadge.hidden=true;document.body.appendChild(roomBadge);
 function updateRoom(){
  roomBadge.hidden=!net.count;
+ chat.show(!!net.count);chat.label();
  if(net.count)roomBadge.textContent=`${menu.text.room} ${net.code} · ${net.count}/${MAX_PLAYERS}`;
 }
 // A timer rather than the drawing loop, so a hidden tab still keeps its place in the game.
 setInterval(()=>{
  if(!net.count)return;
  const look=menu.state;
- net.publish({x:player.x,z:player.z,heading:player.heading,speed:menu.open?0:player.speed,steer:menu.open?0:steerView,slip:player.slip||0,signal,
+ net.publish({name:playerName,x:player.x,z:player.z,heading:player.heading,speed:menu.open?0:player.speed,steer:menu.open?0:steerView,slip:player.slip||0,signal,
   car:look.car,paint:look.paint,rims:look.rims,wing:look.wing,glow:look.glow});
 },66);
 let typedCode='';
@@ -310,6 +317,10 @@ let typedCode='';
 addEventListener('pagehide',()=>net.leave());
 function multiplayerPanel({card,add,t}){
  const note=(words,kind='menu-note')=>card.insertAdjacentHTML('beforeend',`<p class="${kind}">${words}</p>`);
+ const nameBox=document.createElement('input');nameBox.className='menu-code menu-name';nameBox.dataset.key='name';nameBox.maxLength=16;nameBox.value=playerName;
+ nameBox.placeholder=t.yourName;nameBox.setAttribute('aria-label',t.yourName);nameBox.autocomplete='nickname';nameBox.spellcheck=false;
+ nameBox.addEventListener('input',()=>{playerName=cleanName(nameBox.value);try{localStorage.setItem('nr-name',playerName)}catch{}});
+ card.appendChild(nameBox);
  if(net.status==='off'){
   note(t.mpHelp);
   if(net.error)note(t[net.error],'menu-error');
@@ -326,7 +337,12 @@ function multiplayerPanel({card,add,t}){
  }else{
   note(net.status==='hosting'?t.share:t.joined);
   card.insertAdjacentHTML('beforeend',`<div class="room-code">${net.code}</div>`);
-  note(`${t.players}: ${net.count} / ${MAX_PLAYERS}　·　${t.you} P${net.slot+1}`);
+  note(`${t.players}: ${net.count} / ${MAX_PLAYERS}`);
+  const list=document.createElement('ul');list.className='menu-players';card.appendChild(list);
+  for(const id of [net.slot,...net.players.keys()].sort()){
+   const item=document.createElement('li');item.style.borderColor=remotes.color(id);
+   item.textContent=id===net.slot?`${playerName||'P'+(id+1)} (${t.you})`:net.nameOf(id);list.appendChild(item);
+  }
   add(t.copy,()=>navigator.clipboard?.writeText(net.code),'','copy');
   add(t.play,()=>menu.show(false),'primary','drive');
   add(t.leaveRoom,()=>net.leave(),'','leave');
@@ -362,9 +378,12 @@ function updateLanguage(){
  updateRoom();
 }
 addEventListener('keydown',e=>{
+ // Typing a name, a code or a message must not drive the car.
+ if(e.target instanceof HTMLInputElement&&e.key!=='Escape')return;
  const key=e.key.toLowerCase();
  if(key==='escape'&&!e.repeat){releaseKeys();menu.show(!menu.open);return;}
  if(menu.open)return;
+ if(key==='enter'&&net.count&&!(e.target instanceof HTMLButtonElement)){e.preventDefault();chat.open();return;}
  if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(key))e.preventDefault();keys[key]=true;
  if(e.repeat)return;
  if(key==='c'){cameraMode=1-cameraMode;updateLanguage();}

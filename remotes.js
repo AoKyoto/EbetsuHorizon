@@ -6,13 +6,19 @@ import { createGarage } from './cars.js';
 
 const TAGS = ['#ff5a4a', '#4ab8ff', '#5fe08a', '#ffd23f', '#d58bff'];
 function nameTag(id) {
-  const c = document.createElement('canvas'); c.width = 128; c.height = 64;
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64;
   const g = c.getContext('2d');
-  g.fillStyle = '#14232ccc'; g.fillRect(0, 0, 128, 64); g.fillStyle = TAGS[id]; g.fillRect(0, 56, 128, 8);
-  g.font = '900 38px Merriweather,serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('P' + (id + 1), 64, 30);
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace;
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, depthTest: false }));
-  sprite.scale.set(1.3, .65, 1); sprite.position.y = 2.5;
+  sprite.scale.set(2.6, .65, 1); sprite.position.y = 2.5;
+  sprite.userData.write = name => {
+    g.clearRect(0, 0, 256, 64);
+    g.font = '900 34px Merriweather,"Noto Serif JP",serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const width = Math.min(256, Math.max(96, g.measureText(name).width + 28)), left = 128 - width / 2;
+    g.fillStyle = '#14232ccc'; g.fillRect(left, 0, width, 64); g.fillStyle = TAGS[id]; g.fillRect(left, 56, width, 8);
+    g.fillText(name, 128, 30, width - 16);
+    map.needsUpdate = true;
+  };
   return sprite;
 }
 
@@ -21,7 +27,7 @@ export function createRemotes(scene, helpers, turnWheels) {
 
   function add(id) {
     const view = new THREE.Group(), body = new THREE.Group(); view.rotation.order = 'YXZ'; view.add(body, nameTag(id)); view.visible = false; scene.add(view);
-    const car = { id, view, tag: view.children[1], garage: createGarage(body, loader, helpers), look: '', state: null, seen: null, vx: 0, vz: 0, age: 0 };
+    const car = { id, view, tag: view.children[1], name: null, garage: createGarage(body, loader, helpers), look: '', state: null, seen: null, vx: 0, vz: 0, age: 0 };
     cars.set(id, car);
     return car;
   }
@@ -36,6 +42,8 @@ export function createRemotes(scene, helpers, turnWheels) {
         const car = cars.get(id) || add(id);
         const look = [state.car, state.paint, state.rims, state.wing, state.glow].join();
         if (look !== car.look) { car.look = look; car.garage.style(state); car.garage.select(state.car); }
+        const name = state.name || 'P' + (id + 1);
+        if (name !== car.name) { car.name = name; car.tag.userData.write(name); }
         if (state !== car.seen) {
           // Work out how fast it is moving, to carry it on until the next update.
           const gap = car.seen ? car.age : 0, jumped = !car.seen || Math.hypot(state.x - car.seen.x, state.z - car.seen.z) > 15;
